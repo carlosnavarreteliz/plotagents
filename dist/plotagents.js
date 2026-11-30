@@ -3834,7 +3834,7 @@ __def("src/charts/line.js", function () {
 const { tipper } = __req("src/tooltip.js");
 const { el, g, text, tip, barPath } = __req("src/svg.js");
 const { measure, truncate } = __req("src/text.js");
-const { makeFormat, formatDate, parseDate } = __req("src/format.js");
+const { makeFormat, formatDate, parseDate, formatNumber } = __req("src/format.js");
 const { niceDomain, linear, log, logDomain, timeTicks, dateUnit, niceStep, intStep, halfUnit } = __req("src/scale.js");
 const { colorMap, readable } = __req("src/theme.js");
 const { ensureData, inferXY, requireField, melt, uniq, aggregate, num, fieldKind, xValue, humanize, PlotError } = __req("src/data.js");
@@ -4090,16 +4090,18 @@ function line(spec, theme, variant = 'line') {
       const w = Math.max(...lines.map((t) => measure(t, spanSize)));
       const lx = Math.max(area.x, Math.min((a + b) / 2 - w / 2, area.x + area.w - w));
       let row = ends.findIndex((e) => lx >= e + 8);
-      if (row < 0) row = ends.length < maxRows ? ends.length : ends.indexOf(Math.min(...ends));
+      if (row < 0 && ends.length < maxRows) row = ends.length;
+      if (row < 0) return { ...sp, a, b, lines, w, lx, row: -1 };
       ends[row] = Math.max(ends[row] ?? -Infinity, lx + w);
       return { ...sp, a, b, lines, w, lx, row };
     });
   };
   let spanRows = 0, spanRowH = 0, stripH = 0;
+  const spanCap = area.w < 420 ? 2 : 3;
   if (spanList.length) {
     const approx = (xLog ? log : linear)(x0, x1, area.x + leftM + inset, area.x + leftM + innerW0 - inset);
-    const est = layoutSpans(approx);
-    spanRows = Math.max(...est.map((e) => e.row)) + 1;
+    const est = layoutSpans(approx, spanCap);
+    spanRows = Math.max(1, ...est.map((e) => e.row + 1));
     spanRowH = Math.max(...est.map((e) => e.lines.length)) * spanLH + 3;
     stripH = 12 + spanRows * spanRowH;
     if (spec.height === undefined) { frame.setHeight(frame.height + stripH); area.h += stripH; }
@@ -4138,6 +4140,7 @@ function line(spec, theme, variant = 'line') {
   const xS = (xLog ? log : linear)(x0, x1, inner.x + xPad + inset, inner.x + inner.w - inset);
   const xNumFmt = m.kind === 'number' ? makeFormat(spec.xFormat, locale, xsAll) : null;
   const xFmt = (xv) => {
+    if (m.kind === 'date' && (spec.xFormat === 'year' || spec.xFormat?.type === 'year')) return String(new Date(xv).getUTCFullYear());
     if (m.kind === 'date') return formatDate(xv, du, locale);
     if (m.kind === 'category') return m.cats[xv];
     if (m.kind === 'year') return String(xv);
@@ -4176,6 +4179,7 @@ function line(spec, theme, variant = 'line') {
     for (const sp of layoutSpans(xS, spanRows)) {
       const top = sy + 7 + sp.row * spanRowH;
       const parts = [el('path', { d: `M${sp.a.toFixed(1)},${sy}V${sy + 4}H${sp.b.toFixed(1)}V${sy}`, fill: 'none', stroke: theme.muted, strokeWidth: 1 })];
+      if (sp.row < 0) { body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts)); continue; }
       if (sp.row) { const lxm = Math.max(sp.lx + 2, Math.min((sp.a + sp.b) / 2, sp.lx + sp.w - 2)); parts.push(el('line', { x1: +lxm.toFixed(1), x2: +lxm.toFixed(1), y1: sy + 4, y2: top - 1, stroke: theme.muted, strokeWidth: 0.75, opacity: 0.7 })); }
       sp.lines.forEach((t, i) => parts.push(text(+sp.lx.toFixed(1), +(top + spanSize * 0.8 * ctx.textScale + i * spanLH).toFixed(1), t, { fill: theme.lede, fontSize: spanSize })));
       body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts));
@@ -4488,13 +4492,18 @@ function spansOf(spec, m, focus, dashedSeries, locale) {
   const base = m.lines.find((l) => focus(l.key) && !dashedSeries(l.key)) || m.lines[0];
   const pts = base.points.filter((p) => Number.isFinite(p.y));
   const change = sp === 'change';
+  const growth = sp === 'growth';
   const en = String(locale).startsWith('en');
   const perYear = m.kind === 'year' || m.kind === 'date';
   const vals = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     const dx = m.kind === 'date' ? (b.x - a.x) / 31557600000 : b.x - a.x;
-    vals.push(change ? b.y - a.y : (b.y - a.y) / dx);
+    vals.push(change ? b.y - a.y : growth ? (a.y > 0 && b.y > 0 && dx > 0 ? Math.pow(b.y / a.y, 1 / dx) - 1 : NaN) : (b.y - a.y) / dx);
+  }
+  if (growth) {
+    const unitG = perYear ? (en ? ' a year' : ' al año') : '';
+    return vals.map((v, i) => ({ from: pts[i].x, to: pts[i + 1].x, label: Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + formatNumber(Math.abs(v) * 100, 1, locale) + (en ? '%' : '\u00a0%') + unitG : '' })).filter((s) => s.label);
   }
   const big = vals.some((v) => Math.abs(v) >= 100);
   const f = makeFormat(spec.format ?? (big ? 'integer' : 'number'), locale, vals);
@@ -8205,12 +8214,15 @@ const { makeFormat, formatNumber } = __req("src/format.js");
 const { niceStep, linear } = __req("src/scale.js");
 const { colorMap, readable } = __req("src/theme.js");
 const { ensureData, requireField, num, uniq, fieldsOf, fieldKind, PlotError } = __req("src/data.js");
-const { createFrame } = __req("src/frame.js");
+const { createFrame, chartId, hash } = __req("src/frame.js");
+const { hatcher, dashedAttrs } = __req("src/dashed.js");
+const { viewSelectorOf, viewCSS, checkViews } = __req("src/viewcss.js");
 
 const T = (en, es, locale) => (String(locale || 'es').startsWith('en') ? en : es);
 const lead = (s) => { const m = /^\s*(\d+)/.exec(String(s)); return m ? +m[1] : NaN; };
 
 function pyramid(spec, theme) {
+  if ((spec.views !== undefined && spec.views !== null) || spec.perYear === true) return pyramidLayers(spec, theme);
   const locale = spec.locale || 'es';
   const data = ensureData(spec);
   const fields = fieldsOf(data);
@@ -8258,6 +8270,7 @@ function pyramid(spec, theme) {
 
   const allV = ages.flatMap((a) => sides.flatMap((s) => [V(a, s), C(a, s)])).filter(Number.isFinite);
   const vmax = Math.max(...allV, 1e-9);
+  if (spec._domains) spec._domains.x = [0, vmax];
   const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, allV);
   const TT = tipper(spec, rows, locale);
   const share = (v) => formatNumber((v / total) * 100, (v / total) * 100 < 10 ? 1 : 0, locale, true) + '%';
@@ -8366,7 +8379,289 @@ function pyramid(spec, theme) {
   return frame.finish(body, { desc, type: 'pyramid' });
 }
 
-return { "pyramid": pyramid };
+
+const UNKNOWN_AGE = /ignor|sin dato|no sabe|no declar|no respond|desconoc|unknown|not stated|no data|n\/a/i;
+
+/** El tramo de un rótulo: { lo, hi } en años (hi exclusivo), { lo, open } o { unknown }; null si no se lee. */
+function parseAge(label) {
+  const s = String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s || UNKNOWN_AGE.test(s)) return { unknown: true };
+  let m;
+  if ((m = /^(?:menos de|under|less than|<)\s*(\d+)/.exec(s))) return { lo: 0, hi: +m[1] };
+  if ((m = /^(\d+)\s*(?:años?|years?)?\s*(?:\+|y m[aá]s|o m[aá]s|and over|and older|or more|or older)/.exec(s))) return { lo: +m[1], open: true };
+  if ((m = /^(\d+)\s*(?:-|–|—|a|al|to)\s*(\d+)/.exec(s))) return +m[2] >= +m[1] ? { lo: +m[1], hi: +m[2] + 1 } : null;
+  if ((m = /^(\d+)\s*(?:años?|years?)?$/.exec(s))) return { lo: +m[1], hi: +m[1] + 1 };
+  return null;
+}
+
+const VIEW_FIXED_PYR = ['type', 'width', 'height', 'title', 'subtitle', 'source', 'views', 'viewSelector', 'skins', 'facet', 'perYear', 'percent', 'xDomain', 'ageMax', 'sides', 'colors', 'format', 'legend', 'compareLabel', 'idPrefix', 'ageFrom', 'ageTo'];
+
+function layerModel(s, locale) {
+  const data = ensureData(s);
+  const fields = fieldsOf(data);
+  const cats = fields.filter((f) => fieldKind(data, f) !== 'number' || /edad|age|grupo|tramo/i.test(f));
+  const nums = fields.filter((f) => fieldKind(data, f) === 'number');
+  const ageF = s.age ?? s.y ?? cats.find((f) => /edad|age|tramo|grupo/i.test(f)) ?? cats[0];
+  const sideF = s.sex ?? s.series ?? s.hue ?? cats.find((f) => f !== ageF && /sexo|sex|gender|género|genero/i.test(f)) ?? cats.find((f) => f !== ageF);
+  const valF = s.value ?? s.x ?? nums.find((f) => f !== ageF && f !== sideF && f !== s.ageFrom && f !== s.ageTo);
+  requireField(data, ageF, 'age');
+  requireField(data, sideF, 'series');
+  requireField(data, valF, 'value');
+  const unknownSet = new Set([].concat(s.ageUnknown ?? []).map(String));
+  const ageOf = (r, lab) => {
+    if (unknownSet.has(lab)) return { unknown: true };
+    if (s.ageFrom) {
+      const lo = num(r[s.ageFrom]);
+      if (!Number.isFinite(lo)) return { unknown: true };
+      const to = s.ageTo ? num(r[s.ageTo]) : NaN;
+      return Number.isFinite(to) ? { lo, hi: to + 1 } : { lo, open: true };
+    }
+    return parseAge(lab);
+  };
+  const map = new Map();
+  for (const r of data) {
+    const lab = String(r[ageF]);
+    let b = map.get(lab);
+    if (!b) {
+      const a = ageOf(r, lab);
+      if (!a) throw new PlotError(T(`Cannot read the age bracket "${lab}".`, `No se entiende el tramo de edad "${lab}".`, locale), T('Write it as "0-4", "80 and over", "under 1" or a single age, or give `ageFrom` / `ageTo` fields (ageTo empty = open bracket); `ageUnknown: ["…"]` names an unknown-age row.', 'Escríbelo como "0-4", "80 y más", "menos de 1" o una edad sola, o da los campos `ageFrom` / `ageTo` (ageTo vacío = tramo abierto); `ageUnknown: ["…"]` nombra la fila de edad ignorada.', locale));
+      b = { label: lab, ...a, v: new Map() };
+      map.set(lab, b);
+    }
+    const v = num(r[valF]);
+    if (Number.isFinite(v)) b.v.set(String(r[sideF]), (b.v.get(String(r[sideF])) || 0) + Math.abs(v));
+  }
+  const list = [...map.values()];
+  const total = list.reduce((a, b) => a + [...b.v.values()].reduce((x, y) => x + y, 0), 0) || 1;
+  return { data, ageF, sideF, valF, total, known: list.filter((b) => !b.unknown).sort((a, b) => a.lo - b.lo || (a.hi ?? Infinity) - (b.hi ?? Infinity)), unknown: list.filter((b) => b.unknown), sides: s.sides ?? uniq(data.map((r) => String(r[sideF]))) };
+}
+
+function pyramidLayers(spec, theme) {
+  const locale = spec.locale || 'es';
+  const en = String(locale).startsWith('en');
+  const hasViews = spec.views !== undefined && spec.views !== null;
+  const vs = hasViews ? checkViews(spec.views, VIEW_FIXED_PYR, locale, 'views: [{ id: "c1895", label: "1895", data: rows1895 }, { id: "c2024", label: "2024", data: rows2024 }]') : [{ id: '0', label: null, patch: {} }];
+  const layers = vs.map((v) => {
+    const s = { ...spec, views: undefined, ...v.patch };
+    const own = 'compareData' in v.patch;
+    return { ...v, s, m: layerModel(s, locale), cm: own && v.patch.compareData ? layerModel({ ...s, data: v.patch.compareData }, locale) : null, own };
+  });
+  const shared = spec.compareData ? layerModel({ ...spec, views: undefined, data: spec.compareData }, locale) : null;
+  const sides = layers[0].m.sides;
+  if (sides.length !== 2) throw new PlotError(T(`A population pyramid needs exactly 2 groups in "${layers[0].m.sideF}" (found ${sides.length}).`, `La pirámide necesita exactamente 2 grupos en "${layers[0].m.sideF}" (hay ${sides.length}).`, locale), T('Filter the data to two groups, e.g. men and women.', 'Filtra los datos a dos grupos, por ejemplo hombres y mujeres.', locale));
+  const perYear = spec.perYear === true;
+  const pct = spec.percent === true || spec.format === 'percent' || spec.format?.type === 'percent';
+  const models = [...layers.flatMap((L) => [L.m, L.cm]), shared].filter(Boolean);
+
+  let rows = null;
+  if (!perYear) {
+    rows = layers[0].m.known.map((b) => b.label);
+    const sig = (m) => m.known.map((b) => b.label).join('\u0000');
+    const odd = layers.find((L) => sig(L.m) !== sig(layers[0].m));
+    if (odd) throw new PlotError(T(`View "${odd.id}" has other age brackets than "${layers[0].id}".`, `La vista "${odd.id}" trae otros tramos de edad que "${layers[0].id}".`, locale), T('Use `perYear: true`: the age axis becomes years and each bracket is as tall as it is wide.', 'Usa `perYear: true`: el eje de edad pasa a años y cada tramo mide de alto lo que cubre.', locale));
+    if (spec.ageOrder) rows = spec.ageOrder.map(String).filter((a) => rows.includes(a));
+  }
+  const topHi = Math.max(0, ...models.flatMap((m) => m.known.map((b) => (b.open ? b.lo + 5 : b.hi))));
+  const ageMax = spec.yDomain?.[1] ?? spec.ageMax ?? Math.max(100, topHi);
+  const span = (b) => (b.open ? Math.max(1, ageMax - b.lo) : b.hi - b.lo);
+  const raw = (m, b, side) => { const v = b.v.get(side) || 0; return pct ? v / m.total : v; };
+  const shown = (m, b, side) => (perYear ? raw(m, b, side) / span(b) : raw(m, b, side));
+  const vmax = Math.max(1e-9, ...models.flatMap((m) => m.known.flatMap((b) => sides.map((sd) => shown(m, b, sd)))));
+  if (spec._domains) { spec._domains.x = [0, vmax]; if (perYear) spec._domains.y = [0, ageMax]; }
+
+  const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, [vmax]);
+  const fmtRaw = pct && typeof spec.format !== 'function' ? fmt : makeFormat(spec.format, locale, models.map((m) => m.total));
+  const pctTxt = (v, t) => formatNumber((v / t) * 100, (v / t) * 100 < 10 ? 1 : 0, locale, true) + '%';
+  const cmap = colorMap(sides, theme, spec.colors);
+  const H = hatcher(theme, chartId(spec, 'dash'));
+  const cmpLabel = spec.compareLabel ?? T('Comparison', 'Comparación', locale);
+  const anyCmp = !!shared || layers.some((L) => L.cm);
+  const legend = anyCmp && spec.legend !== false ? [{ label: cmpLabel, color: theme.ink, shape: 'line' }] : [];
+
+  const frame = createFrame(spec, theme, { height: 420 });
+  let area = frame.layout(legend);
+  const narrow = frame.width < 480;
+  const headerH = 24, axisH = 24;
+  const capH = perYear ? 16 : 0;
+  const noteH = layers.some((L) => L.m.unknown.length) ? (narrow ? 32 : 18) : 0;
+  const step = spec.barHeight ? spec.barHeight + 2 : Math.max(14, Math.min(26, narrow ? 17 : 21));
+  if (spec.height === undefined) {
+    const ph = perYear ? Math.round(ageMax * (narrow ? 2.6 : 3.4)) : rows.length * step;
+    frame.setHeight(area.y + headerH + ph + axisH + capH + noteH + frame.chrome);
+    area = { ...area, h: frame.bottom - area.y };
+  }
+  const plotTop = area.y + headerH;
+  const plotH = area.h - headerH - axisH - capH - noteH;
+  const ageSize = theme.type?.axis ?? 11.5;
+  const yAge = (a) => plotTop + plotH * (1 - Math.min(a, ageMax) / ageMax);
+  const ageStep = plotH / ageMax * 10 < 24 ? 20 : 10;
+  const ageTicks = [];
+  for (let a = 0; a <= ageMax + 1e-9; a += ageStep) ageTicks.push(a);
+  const centerW = perYear ? Math.max(...ageTicks.map((a) => measure(String(a), ageSize, 500))) + 18 : Math.max(...rows.map((a) => measure(a, ageSize, 500))) + 18;
+  const halfW = (area.w - centerW) / 2;
+  const cx0 = area.x + halfW, cx1 = cx0 + centerW;
+  const n = rows ? rows.length : 0;
+  const st = rows ? plotH / n : 0;
+  const bh = rows ? Math.max(4, Math.min(spec.barHeight ?? 24, st - 2)) : 0;
+  const nd = { step: niceStep(vmax, Math.max(2, Math.round((halfW - 4) / 85))) };
+  const dmax = spec.xDomain ? spec.xDomain[1] : vmax * 1.02;
+  const len = linear(0, dmax, 0, halfW - 4);
+  const band = (b) => {
+    if (perYear) {
+      const y0 = yAge(b.open ? ageMax : b.hi), y1 = yAge(b.lo);
+      const gap = y1 - y0 > 3 ? 0.5 : 0;
+      return { y0, y1, by: y0 + gap, bh: Math.max(0.5, y1 - y0 - 2 * gap) };
+    }
+    const i = rows.length - 1 - rows.indexOf(b.label);
+    return { y0: plotTop + i * st, y1: plotTop + (i + 1) * st, by: plotTop + i * st + (st - bh) / 2, bh };
+  };
+
+  const body = [];
+  const tf = fmt.tick(nd.step);
+  const ticks = len.ticks(nd.step).filter((t) => t <= dmax + 1e-9 && len(t) + measure(tf(t), ageSize) / 2 <= halfW + 2);
+  const gridParts = [];
+  for (const t of ticks) for (const x of [cx0 - len(t), cx1 + len(t)]) {
+    const px = Math.round(x) + 0.5;
+    gridParts.push(el('line', { x1: px, x2: px, y1: plotTop - 4, y2: plotTop + plotH, stroke: t === 0 ? theme.axis : theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
+    if (t !== 0) gridParts.push(text(px, plotTop + plotH + 16, tf(t), { fill: theme.muted, fontSize: ageSize, textAnchor: 'middle' }));
+  }
+  if (perYear) for (const a of ageTicks) gridParts.push(text((cx0 + cx1) / 2, +(yAge(a) + ageSize * 0.36).toFixed(1), String(a), { fill: theme.lede, fontSize: ageSize, fontWeight: 500, textAnchor: 'middle' }));
+  else rows.forEach((a) => { const b = { label: a }; const { by } = band(b); gridParts.push(text((cx0 + cx1) / 2, by + bh / 2 + ageSize * 0.36, a, { fill: theme.lede, fontSize: ageSize, fontWeight: 500, textAnchor: 'middle' })); });
+  if (perYear && spec.xLabel !== false) {
+    const cap = spec.xLabel ?? (pct ? T('% of the population per year of age', '% de la población por año de edad', locale) : T('people per year of age', 'personas por año de edad', locale));
+    gridParts.push(text((cx0 + cx1) / 2, plotTop + plotH + axisH + 10, cap, { fill: theme.muted, fontSize: ageSize - 0.5, textAnchor: 'middle' }));
+  }
+  body.push(g({ class: 'pa-grid' }, gridParts));
+
+  const contour = (cm) => sides.map((sd, k) => {
+    const segs = cm.known.filter((b) => perYear || rows.includes(b.label)).map((b) => ({ ...band(b), x: k === 0 ? cx0 - len(Math.min(shown(cm, b, sd), dmax)) : cx1 + len(Math.min(shown(cm, b, sd), dmax)) })).sort((a, b) => a.y0 - b.y0);
+    const c0 = k === 0 ? cx0 : cx1;
+    let d = '', last = null;
+    for (const sg of segs) {
+      if (!d) d = `M${c0.toFixed(1)},${sg.y0.toFixed(1)}`;
+      else if (Math.abs(last - sg.y0) > 0.5) d += `L${c0.toFixed(1)},${last.toFixed(1)}M${c0.toFixed(1)},${sg.y0.toFixed(1)}`;
+      d += `L${sg.x.toFixed(1)},${sg.y0.toFixed(1)}L${sg.x.toFixed(1)},${sg.y1.toFixed(1)}`;
+      last = sg.y1;
+    }
+    if (d) d += `L${c0.toFixed(1)},${last.toFixed(1)}`;
+    return d ? el('path', { d, fill: 'none', stroke: theme.ink, strokeWidth: 1.5, strokeLinejoin: 'round', opacity: 0.85, class: 'pa-compare', 'pointer-events': 'none' }) : '';
+  }).join('');
+
+  const unitTxt = T('per year of age', 'por año de edad', locale);
+  layers.forEach((L, li) => {
+    const { m } = L;
+    const TT = tipper(L.s, m.data, locale);
+    const parts = [];
+    const sideTot = (sd) => m.known.concat(m.unknown).reduce((a, b) => a + (b.v.get(sd) || 0), 0);
+    sides.forEach((sd, k) => {
+      const hx = k === 0 ? cx0 - 2 : cx1 + 2;
+      const anchor = k === 0 ? 'end' : 'start';
+      const tw = measure(sd, 13, 600);
+      parts.push(text(hx, area.y + 14, sd, { fill: readable(cmap.get(sd), theme), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
+      parts.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, area.y + 14, pctTxt(sideTot(sd), m.total), { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
+    });
+    for (const b of m.known) {
+      if (!perYear && !rows.includes(b.label)) continue;
+      const bd = band(b);
+      sides.forEach((sd, k) => {
+        const v = shown(m, b, sd);
+        const w = len(Math.min(v, dmax));
+        const c = cmap.get(sd);
+        const x = k === 0 ? cx0 - w : cx1;
+        const d = barPath(x, bd.by, w, bd.bh, k === 0 ? 'left' : 'right', Math.min(perYear ? 2 : 3.5, bd.bh / 2));
+        const r = raw(m, b, sd);
+        const lines = [`${b.label} · ${sd}`, fmtRaw(r) + (pct ? '' : ` · ${pctTxt(r, m.total)}`)];
+        if (perYear) lines.push(`${fmt(v)} ${unitTxt}`);
+        if (b.open) lines.push(perYear ? T(`Open bracket: drawn from ${b.lo} to ${ageMax}`, `Tramo abierto: dibujado de ${b.lo} a ${ageMax} años`, locale) : T('Open bracket', 'Tramo abierto', locale));
+        const kids = [el('rect', { x: k === 0 ? area.x : cx1, y: +bd.y0.toFixed(2), width: halfW, height: +Math.max(1, bd.y1 - bd.y0).toFixed(2), fill: 'transparent' })];
+        if (d) kids.push(el('path', { d, ...(b.open ? dashedAttrs(H, c) : { fill: c }) }));
+        parts.push(g({ class: 'pa-m', 'data-tip': TT({ [m.ageF]: b.label, [m.sideF]: sd }, ...lines) }, kids));
+      });
+      if (b.open && perYear) {
+        const w = len(Math.min(shown(m, b, sides[1]), dmax));
+        parts.push(text(cx1 + w + 6, +((bd.y0 + bd.y1) / 2 + 4).toFixed(1), b.label, { fill: theme.muted, fontSize: ageSize - 1, fontStyle: 'italic', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' }));
+      }
+    }
+    if (m.unknown.length) {
+      const lab = m.unknown.map((b) => b.label).join(', ');
+      const vals = sides.map((sd) => { const r = m.unknown.reduce((a, b) => a + raw(m, b, sd), 0); return `${sd} ${fmtRaw(r)}`; }).join(' · ');
+      const why = `(${T('not spread over the brackets', 'no se reparte entre los tramos', locale)})`;
+      const ny = plotTop + plotH + axisH + capH + 13;
+      const lines = narrow ? [`${lab}: ${vals}`, why] : [`${lab}: ${vals} ${why}`];
+      lines.forEach((t, i) => parts.push(text((cx0 + cx1) / 2, ny + i * 14, t, { fill: theme.muted, fontSize: ageSize - 0.5, textAnchor: 'middle' })));
+    }
+    if (L.cm) parts.push(contour(L.cm));
+    body.push(hasViews ? g({ class: `pv${li}` }, parts) : parts.join(''));
+  });
+  if (shared) body.push(contour(shared));
+
+  const names = layers.map((L) => L.label ?? L.id);
+  let desc = (en ? 'Population pyramid' : 'Pirámide de población') + (perYear ? (en ? ', per year of age' : ', por año de edad') : '') + '. ';
+  if (hasViews) desc += en ? `${layers.length} views: ${names.join(', ')}.` : `${layers.length} vistas: ${names.join(', ')}.`;
+  else desc += sides.map((sd) => `${sd} ${pctTxt(layers[0].m.known.concat(layers[0].m.unknown).reduce((a, b) => a + (b.v.get(sd) || 0), 0), layers[0].m.total)}`).join(', ') + '.';
+  if (!hasViews) return frame.finish(body, { desc, type: 'pyramid', defs: H.defs() });
+  const ids = layers.map((L) => L.id);
+  const scope = 'pa-v' + Math.abs(hash([spec.title, frame.width, ...layers.map((L) => `${L.id}:${L.m.total}:${L.m.known.length}`)].join('|'))).toString(36);
+  const css = viewCSS(scope, ids, viewSelectorOf(spec, locale));
+  return frame.finish(body, { desc, type: 'pyramid', defs: H.defs(), css, root: { class: `pa-views ${scope}`, 'data-view': ids[0], 'data-views': ids.join(' ') } });
+}
+
+return { "pyramid": pyramid, "parseAge": parseAge };
+});
+__def("src/viewcss.js", function () {
+const { PlotError } = __req("src/data.js");
+
+const T = (locale, es, en) => (String(locale || 'es').startsWith('en') ? en : es);
+
+/** Un id de vista va en `data-view` y en `data-vtip-<id>`. */
+const VIEW_ID = /^[a-z0-9][a-z0-9_-]*$/;
+
+/**
+ * `viewSelector`: el selector CSS de un ancestro bajo el que se ve cada vista.
+ * Un texto con {id} ("#mapa:has(input[value={id}]:checked)") o, desde JS, una
+ * función (id, i) => selector. Devuelve null si no viene.
+ */
+function viewSelectorOf(spec, locale = 'es') {
+  const v = spec.viewSelector;
+  if (v === undefined || v === null || v === false) return null;
+  const bad = (msg) => new PlotError(T(locale, `\`viewSelector\` ${msg[0]}`, `\`viewSelector\` ${msg[1]}`), 'viewSelector: "#mapa:has(input[value={id}]:checked)"');
+  if (typeof v === 'string' && !v.includes('{id}')) throw bad(['necesita {id}: si no, todas las vistas tendrían el mismo selector.', 'needs {id}: otherwise every view would get the same selector.']);
+  if (typeof v !== 'string' && typeof v !== 'function') throw bad(['es un texto con {id} o una función (id) => selector.', 'is a string with {id} or a function (id) => selector.']);
+  return (id, i) => {
+    const s = String(typeof v === 'function' ? v(id, i) : v.split('{id}').join(id)).trim();
+    if (!s || /[<&{};]|\/\*/.test(s)) throw bad([`no sirve como selector: "${s}".`, `is not a usable selector: "${s}".`]);
+    return /,/.test(s) ? `:is(${s})` : s;
+  };
+}
+
+/**
+ * Las reglas que muestran una vista y esconden las demás. `scope` es una clase
+ * propia del SVG (dos gráficos con vistas en la misma página no se pisan).
+ * La forma de las reglas es la que lee `currentView` (views-client.js).
+ */
+function viewCSS(scope, ids, sel) {
+  if (!sel) return ids.map((id, i) => `.${scope}:not([data-view="${id}"]) .pv${i}{display:none}`).join('');
+  return ids.slice(1).map((_, j) => `.${scope} .pv${j + 1}`).join(',') + '{display:none}'
+    + ids.slice(1).map((id, j) => { const a = `${sel(id, j + 1)} .${scope}`; return `${a} .pv0{display:none}${a} .pv${j + 1}{display:inline}`; }).join('');
+}
+
+/** Valida `views` (ids únicos y aptos para un atributo; nada de lo que es del marco). */
+function checkViews(vs, fixed, locale, example) {
+  if (!Array.isArray(vs) || !vs.length) throw new PlotError(T(locale, '`views` debe ser una lista de vistas.', '`views` must be a list of views.'), example);
+  const seen = new Set();
+  return vs.map((v, i) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new PlotError(T(locale, `views[${i}] debe ser un objeto.`, `views[${i}] must be an object.`), example);
+    const id = v.id === undefined || v.id === null ? String(i) : String(v.id);
+    if (!VIEW_ID.test(id)) throw new PlotError(T(locale, `views[${i}].id "${id}" no sirve en un atributo: usa minúsculas, dígitos, "-" o "_".`, `views[${i}].id "${id}" cannot go in an attribute: use lowercase letters, digits, "-" or "_".`), 'id: "c1895"');
+    if (seen.has(id)) throw new PlotError(T(locale, `Dos vistas se llaman "${id}".`, `Two views are called "${id}".`), T(locale, 'Cada vista necesita un `id` distinto.', 'Each view needs its own `id`.'));
+    seen.add(id);
+    for (const k of fixed) if (k in v) throw new PlotError(T(locale, `views[${i}] no puede cambiar \`${k}\`: las vistas comparten el marco.`, `views[${i}] cannot change \`${k}\`: views share the frame.`), T(locale, 'Muévelo al spec.', 'Move it to the spec.'));
+    const { id: _id, label, ...patch } = v;
+    return { id, label: label === undefined || label === null ? null : String(label), patch };
+  });
+}
+
+return { "viewSelectorOf": viewSelectorOf, "viewCSS": viewCSS, "checkViews": checkViews, "VIEW_ID": VIEW_ID };
 });
 __def("src/types/flowchart.js", function () {
 var __star = [];
@@ -11896,6 +12191,7 @@ const { getGeo } = __req("src/geo/registry.js");
 const { ISO2, microstateFeatures } = __req("src/geo/iso.js");
 const { mercator, equalEarth, planar, projections, makeProjection, fit, aspectOf, pathD, centroid, rings, polygonsOf, isPointGeom, isLineGeom } = __req("src/geo/projection.js");
 const { dashedMatcher, hatcher, dashedAttrs, dashedDefaultLabel, DASH } = __req("src/dashed.js");
+const { viewSelectorOf } = __req("src/viewcss.js");
 
 const T = (locale, es, en) => (String(locale || 'es').startsWith('en') ? en : es);
 
@@ -13221,23 +13517,7 @@ function viewStates(spec) {
   });
 }
 
-/**
- * `viewSelector`: el selector CSS de un ancestro bajo el que se ve cada vista.
- * Un texto con {id} ("#mapa:has(input[value={id}]:checked)") o, desde JS, una
- * función (id, i) => selector. Devuelve null si no viene.
- */
-function viewSelectorOf(spec, locale = 'es') {
-  const v = spec.viewSelector;
-  if (v === undefined || v === null || v === false) return null;
-  const bad = (msg) => new PlotError(T(locale, `\`viewSelector\` ${msg[0]}`, `\`viewSelector\` ${msg[1]}`), 'viewSelector: "#mapa:has(input[value={id}]:checked)"');
-  if (typeof v === 'string' && !v.includes('{id}')) throw bad(['necesita {id}: si no, todas las vistas tendrían el mismo selector.', 'needs {id}: otherwise every view would get the same selector.']);
-  if (typeof v !== 'string' && typeof v !== 'function') throw bad(['es un texto con {id} o una función (id) => selector.', 'is a string with {id} or a function (id) => selector.']);
-  return (id, i) => {
-    const s = String(typeof v === 'function' ? v(id, i) : v.split('{id}').join(id)).trim();
-    if (!s || /[<&{};]|\/\*/.test(s)) throw bad([`no sirve como selector: "${s}".`, `is not a usable selector: "${s}".`]);
-    return /,/.test(s) ? `:is(${s})` : s;
-  };
-}
+
 
 /** Valores de una vista sobre las formas de la base (misma lista, mismo orden). */
 function viewModel(V, own, m, locale) {
@@ -13344,7 +13624,7 @@ function describeMap(m, fmt, locale, what) {
   return s;
 }
 
-return { "normKey": normKey, "colorScale": colorScale, "mapTurn": mapTurn, "rotated": rotated, "mainlandBox": mainlandBox, "mapSprite": mapSprite, "choropleth": choropleth, "viewStates": viewStates, "viewSelectorOf": viewSelectorOf, "symbolMap": symbolMap, "spriteId": spriteId };
+return { "normKey": normKey, "colorScale": colorScale, "mapTurn": mapTurn, "rotated": rotated, "mainlandBox": mainlandBox, "mapSprite": mapSprite, "choropleth": choropleth, "viewStates": viewStates, "symbolMap": symbolMap, "spriteId": spriteId, "viewSelectorOf": viewSelectorOf };
 });
 __def("src/geo/registry.js", function () {
 const { PlotError } = __req("src/data.js");
@@ -15516,7 +15796,8 @@ function lintSpec(spec = {}) {
   const linkageOnly = Array.isArray(spec.linkage) && !spec.data;
   const presetNodes = spec.data === undefined && Array.isArray(spec.nodes) && spec.nodes.length && /^(preset|fixed|fija|posiciones)$/i.test(String(spec.layout ?? ''));
   const railOnly = spec.data === undefined && typeof spec.type === 'string' && normalizeType(spec.type.trim())[0] === 'rail';
-  try { data = spec.type === 'kpi' || spec.items || rawWords || presetNodes || linkageOnly || railOnly ? [] : ensureData(spec); } catch (e) { err('data', e.message.split('\n')[0], 'Pasa `data` como arreglo de filas: [{ categoria: "A", valor: 10 }]'); }
+  const viewData = spec.data === undefined && Array.isArray(spec.views) && spec.views[0] && typeof spec.views[0] === 'object' && spec.views[0].data !== undefined ? spec.views[0].data : undefined;
+  try { data = spec.type === 'kpi' || spec.items || rawWords || presetNodes || linkageOnly || railOnly ? [] : ensureData(viewData !== undefined ? { data: viewData } : spec); } catch (e) { err('data', e.message.split('\n')[0], 'Pasa `data` como arreglo de filas: [{ categoria: "A", valor: 10 }]'); }
   const type = spec.type && spec.type !== 'auto' ? normalizeType(String(spec.type).trim())[0] : inferType(spec, data);
   if (!KNOWN_TYPES.has(type)) err('type', `Tipo "${spec.type}" no soportado.`, `Usa uno de: ${[...KNOWN_TYPES].join(', ')}`);
   const fields = fieldsOf(data);
@@ -15958,7 +16239,7 @@ function checkOptions(spec, { type, data, fields, err, warn, sug, L }) {
     if (spec.tileStyle !== undefined) enumCheck('tileStyle', spec.tileStyle, ['muted', 'original']);
   }
   if (spec.views !== undefined && spec.views !== null) {
-    if (type !== 'choropleth') warn('views-type', L('`views` sólo aplica a mapas coropléticos: se ignora.', '`views` only applies to choropleth maps: it is ignored.'), L('Usa `type: "choropleth"`, o un gráfico por vista.', 'Use `type: "choropleth"`, or one chart per view.'));
+    if (type !== 'choropleth' && type !== 'pyramid') warn('views-type', L('`views` sólo aplica a mapas coropléticos y pirámides: se ignora.', '`views` only applies to choropleth maps and pyramids: it is ignored.'), L('Usa `type: "choropleth"` o `"pyramid"`, o un gráfico por vista.', 'Use `type: "choropleth"` or `"pyramid"`, or one chart per view.'));
     else if (!Array.isArray(spec.views) || !spec.views.length) err('views-list', L('`views` debe ser una lista de vistas.', '`views` must be a list of views.'), 'views: [{ id: "poblacion", value: "poblacion" }, { id: "inmigrantes", value: "pct_inmigrantes" }]');
     else {
       const ids = new Set();
@@ -16244,12 +16525,12 @@ const schema = {
     highlightColor: { type: 'string', description: 'Maps: color of the outline around highlighted regions (default the theme ink). A CSS variable with a fallback works, and a skin or a view can set its own.' },
     highlightWidth: { type: 'number', exclusiveMinimum: 0, description: 'Maps: width in pixels of the outline around highlighted regions (default 1.5).' },
     fitPadding: { description: 'Maps with `fitTo`: the margin around what is framed. A number is a fraction of the framed extent on each side (default 0.06; 0 = flush); "12px" is pixels inside the map box.', anyOf: [{ type: 'number', minimum: 0, maximum: 1 }, { type: 'string', pattern: '^\\s*\\d+(\\.\\d+)?\\s*px\\s*$' }] },
-    viewSelector: { type: 'string', description: 'choropleth with `views`: switch views with CSS from outside the SVG. A selector for an ANCESTOR of the <svg> with "{id}" in it, e.g. "#map-block:has(input[value={id}]:checked)" or ".show-{id}"; from JS also a function (id, index) => selector. The emitted rules follow it instead of `data-view`: the first view shows when no selector matches. Tooltips are attributes and still need setView/bindViews (plotagents/views) to swap.' },
+    viewSelector: { type: 'string', description: 'choropleth or pyramid with `views`: switch views with CSS from outside the SVG. A selector for an ANCESTOR of the <svg> with "{id}" in it, e.g. "#map-block:has(input[value={id}]:checked)" or ".show-{id}"; from JS also a function (id, index) => selector. The emitted rules follow it instead of `data-view`: the first view shows when no selector matches. Tooltips are attributes and still need setView/bindViews (plotagents/views) to swap.' },
     borderColor: { type: 'string', description: 'Map: color of the borders between regions.' },
     borderWidth: { type: 'number', description: 'Map: width of the borders between regions.' },
     pointRadius: { type: 'number', description: 'Map: radius of Point features in your own GeoJSON (default 5).' },
     missing: { type: 'string', enum: ['hatch', 'plain', 'context', 'tint', 'gap'], description: 'Cells/regions without data. choropleth: "hatch" (default), "plain" (flat tint) or "context" (flat tint, no tooltip and no "no data" key: regions drawn only as surroundings). heatmap: "tint" (default), "plain" (outline only), "hatch" or "gap" (nothing drawn).' },
-    views: { type: 'array', description: 'choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view\'s lines), markers? (that view\'s points, or false for none; hidden views\' points cost only their lean markup; a view with no data and the first view\'s ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root\'s data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, data: { type: 'array', items: { type: 'object' } } } } },
+    views: { type: 'array', description: 'pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view\'s lines), markers? (that view\'s points, or false for none; hidden views\' points cost only their lean markup; a view with no data and the first view\'s ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root\'s data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, data: { type: 'array', items: { type: 'object' } } } } },
     pathPrecision: { type: 'integer', minimum: 0, maximum: 3, description: 'sankey: decimals of the link paths (default 2). Maps: decimals of the drawn path coordinates, in pixels. Setting it (or `simplify`) writes compact paths: relative commands, rounded to this grid (default 1). About half the bytes of the default paths.' },
     simplify: { type: 'number', minimum: 0, description: 'Maps: simplify each outline on screen (Douglas–Peucker) with this tolerance in pixels (0.3–1 is invisible on a page and cuts a detailed map to a third). Implies compact paths (`pathPrecision`).' },
     sprite: { type: 'string', description: 'choropleth: path of an outlines file written once with mapSprite(spec) (e.g. "/maps/chile.svg"). Each region becomes a <use href="file#id"> through one transform that frames and turns it, so one cached file serves every page, width and framing; colors, classes, tooltips and links stay on the <use>. Points are still drawn inline. Paths and http(s) only, no #.' },
@@ -16294,6 +16575,13 @@ const schema = {
     direction: { type: 'string', enum: ['TB', 'LR'], description: 'flowchart: top-to-bottom or left-to-right (automatic by default).' },
     age: field('pyramid: age-group field.'),
     sex: field('pyramid: field with exactly two sides (e.g. sex).'),
+    perYear: bool('pyramid: the age axis becomes years and each bar is as tall as its bracket is wide; its length is its value divided by the years it covers (people, or with `percent` the share of the population, per year of age). Brackets of different widths (quinquennial, decennial, 0-6 and 7-14…) and other censuses then compare and overlay. Brackets are read from the labels ("0-4", "0 a 4", "80 y más", "80+", "menos de 1", "5") or from `ageFrom`/`ageTo`.'),
+    ageMax: number('pyramid with `perYear`: top of the age axis in years (default 100, or the highest bracket end). An open bracket ("80 y más") is drawn hatched up to it and named.'),
+    ageFrom: field('pyramid: field with the first age of each bracket (instead of reading the label).'),
+    ageTo: field('pyramid with `ageFrom`: field with the last age of each bracket, inclusive; empty = open bracket.'),
+    ageUnknown: { description: 'pyramid: age labels that mean unknown age (besides the ones recognized: "ignorada", "sin dato", "unknown"…). With `views` or `perYear` they are written apart under the pyramid, never spread over the brackets.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+    compareData: { type: 'array', items: { type: 'object' }, description: 'pyramid: another count (same fields) drawn as a stepped outline over the bars, e.g. the latest census. With `views`, a spec-level one is a single outline on top of every view; one inside a view shows only in it.' },
+    compareLabel: { type: 'string', description: 'pyramid: legend name of the `compareData` outline.' },
     percent: { type: 'boolean', description: 'pyramid: show shares of the total population.' },
 
     facet: field('One panel per value of this field (small multiples, seaborn col). Shared scales and colors.'),
@@ -16410,7 +16698,7 @@ const schema = {
     xLabel: { type: 'string', description: 'x-axis title.' },
     yLabel: { type: 'string', description: 'y-axis title (drawn horizontally above the axis).' },
     format: formatSpec('Value format: "number" | "compact" | "percent" | "currency" | "integer", or { type, prefix, suffix, decimals (0–20), currency }.'),
-    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist).'),
+    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year (censuses with exact dates).'),
     yFormat: formatSpec('Format of the y-axis ticks (line, area, bar: the value axis), apart from `format`, which writes labels and tooltips. Default: `format`.'),
 
     highlight: { description: 'Emphasize one or more categories/series and mute the rest. table: the rows whose label matches.', ...strOrList },
@@ -16431,7 +16719,7 @@ const schema = {
     connect: bool('line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses, nothing counted in between). No end labels by default; series go in the legend, and a `dashed` series is hollow.'),
     mark: { type: 'string', enum: ['dot', 'column'], description: 'line with `connect: false`: each value is a dot (default) or a column of fixed width from zero (`"column"` implies `connect: false`; no log scale). Series that share an x stand side by side around it.' },
     barWidth: number('line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch.'),
-    spans: { description: 'line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or "rate": the average change per x unit ("+12.300 al año" on years and dates); "change": the whole difference; or your own [{ from, to, label }] ("\\n" breaks lines). Computed on the first non-dashed series in focus.', anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['rate', 'change'] }, { type: 'array', items: { type: 'object', properties: { from: {}, to: {}, label: { type: 'string' } } } }] },
+    spans: { description: 'line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or "rate": the average change per x unit ("+12.300 al año" on years and dates); "change": the whole difference; "growth": the compound average annual growth rate between the two counts, (b / a)^(1 / years) − 1, written "+1,8 % al año" (use exact dates as x, e.g. "1895-11-28", so the years between censuses are exact; a span with a non-positive end gets no label); or your own [{ from, to, label }] ("\\n" breaks lines). Computed on the first non-dashed series in focus. Labels wrap to two lines when the span is narrow and take the first free row (at most 2 rows on a phone, 3 otherwise); one that still does not fit keeps its bracket and tooltip but no text.', anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['rate', 'change', 'growth'] }, { type: 'array', items: { type: 'object', properties: { from: {}, to: {}, label: { type: 'string' } } } }] },
     aggregate: { type: 'string', enum: ['sum', 'mean', 'max', 'min', 'count', 'last', 'first'], description: 'How to combine repeated rows. Default sum.' },
     ci: { description: 'line/bar/regplot: confidence interval (true = 95, or a number). In line/bar it switches the estimator to the mean.', anyOf: [{ type: 'boolean' }, { type: 'number' }] },
     errorbar: { type: 'string', enum: ['ci', 'sd', 'se', 'pi', 'none'], description: 'Error bar or band type.' },

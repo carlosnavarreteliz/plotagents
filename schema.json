@@ -695,7 +695,7 @@
     },
     "viewSelector": {
       "type": "string",
-      "description": "choropleth with `views`: switch views with CSS from outside the SVG. A selector for an ANCESTOR of the <svg> with \"{id}\" in it, e.g. \"#map-block:has(input[value={id}]:checked)\" or \".show-{id}\"; from JS also a function (id, index) => selector. The emitted rules follow it instead of `data-view`: the first view shows when no selector matches. Tooltips are attributes and still need setView/bindViews (plotagents/views) to swap."
+      "description": "choropleth or pyramid with `views`: switch views with CSS from outside the SVG. A selector for an ANCESTOR of the <svg> with \"{id}\" in it, e.g. \"#map-block:has(input[value={id}]:checked)\" or \".show-{id}\"; from JS also a function (id, index) => selector. The emitted rules follow it instead of `data-view`: the first view shows when no selector matches. Tooltips are attributes and still need setView/bindViews (plotagents/views) to swap."
     },
     "borderColor": {
       "type": "string",
@@ -722,7 +722,7 @@
     },
     "views": {
       "type": "array",
-      "description": "choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines), markers? (that view's points, or false for none; hidden views' points cost only their lean markup; a view with no data and the first view's ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
+      "description": "pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines), markers? (that view's points, or false for none; hidden views' points cost only their lean markup; a view with no data and the first view's ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
       "items": {
         "type": "object",
         "properties": {
@@ -1092,6 +1092,47 @@
     "sex": {
       "type": "string",
       "description": "pyramid: field with exactly two sides (e.g. sex)."
+    },
+    "perYear": {
+      "type": "boolean",
+      "description": "pyramid: the age axis becomes years and each bar is as tall as its bracket is wide; its length is its value divided by the years it covers (people, or with `percent` the share of the population, per year of age). Brackets of different widths (quinquennial, decennial, 0-6 and 7-14…) and other censuses then compare and overlay. Brackets are read from the labels (\"0-4\", \"0 a 4\", \"80 y más\", \"80+\", \"menos de 1\", \"5\") or from `ageFrom`/`ageTo`."
+    },
+    "ageMax": {
+      "type": "number",
+      "description": "pyramid with `perYear`: top of the age axis in years (default 100, or the highest bracket end). An open bracket (\"80 y más\") is drawn hatched up to it and named."
+    },
+    "ageFrom": {
+      "type": "string",
+      "description": "pyramid: field with the first age of each bracket (instead of reading the label)."
+    },
+    "ageTo": {
+      "type": "string",
+      "description": "pyramid with `ageFrom`: field with the last age of each bracket, inclusive; empty = open bracket."
+    },
+    "ageUnknown": {
+      "description": "pyramid: age labels that mean unknown age (besides the ones recognized: \"ignorada\", \"sin dato\", \"unknown\"…). With `views` or `perYear` they are written apart under the pyramid, never spread over the brackets.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "compareData": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "pyramid: another count (same fields) drawn as a stepped outline over the bars, e.g. the latest census. With `views`, a spec-level one is a single outline on top of every view; one inside a view shows only in it."
+    },
+    "compareLabel": {
+      "type": "string",
+      "description": "pyramid: legend name of the `compareData` outline."
     },
     "percent": {
       "type": "boolean",
@@ -2089,7 +2130,7 @@
       ]
     },
     "xFormat": {
-      "description": "Format of x values when x is a measure (scatter, regplot, hist).",
+      "description": "Format of x values when x is a measure (scatter, regplot, hist). line on dates: \"year\" writes only the year (censuses with exact dates).",
       "anyOf": [
         {
           "type": "string",
@@ -2387,7 +2428,7 @@
       "description": "line with `mark: \"column\"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch."
     },
     "spans": {
-      "description": "line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or \"rate\": the average change per x unit (\"+12.300 al año\" on years and dates); \"change\": the whole difference; or your own [{ from, to, label }] (\"\\n\" breaks lines). Computed on the first non-dashed series in focus.",
+      "description": "line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or \"rate\": the average change per x unit (\"+12.300 al año\" on years and dates); \"change\": the whole difference; \"growth\": the compound average annual growth rate between the two counts, (b / a)^(1 / years) − 1, written \"+1,8 % al año\" (use exact dates as x, e.g. \"1895-11-28\", so the years between censuses are exact; a span with a non-positive end gets no label); or your own [{ from, to, label }] (\"\\n\" breaks lines). Computed on the first non-dashed series in focus. Labels wrap to two lines when the span is narrow and take the first free row (at most 2 rows on a phone, 3 otherwise); one that still does not fit keeps its bracket and tooltip but no text.",
       "anyOf": [
         {
           "type": "boolean"
@@ -2396,7 +2437,8 @@
           "type": "string",
           "enum": [
             "rate",
-            "change"
+            "change",
+            "growth"
           ]
         },
         {
