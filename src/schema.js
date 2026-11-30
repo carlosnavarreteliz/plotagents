@@ -226,6 +226,16 @@ export const schema = {
     bin: number('dotplot: bin width in units of `x` (or `bins` for a count).'),
     ticks: { type: 'array', description: 'dotplot: your own axis ticks, [[value, label], …] (e.g. income brackets), instead of the automatic ones.', items: { anyOf: [{ type: 'number' }, { type: 'array' }] } },
     dotSize: number('dotplot: largest dot diameter in px (default 14).'),
+    // ribbon: cada fila, un todo partido en sus partes, en orden.
+    row: field('ribbon: the field naming the row each part belongs to (default "row").'),
+    rows: { type: 'array', description: 'ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.', items: { type: 'object', properties: { id: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' }, note: { type: 'string' }, href: { type: 'string' } } } },
+    breaks: { type: 'array', description: 'ribbon: a dashed line with its text before a row, [{ before: rowId, label }] (an event between two counts).', items: { type: 'object', properties: { before: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' } } } },
+    rowGap: number('ribbon: px between rows.'),
+    gap: number('ribbon: px of slot between two parts (default 1.5).'),
+    detail: field('ribbon: a field whose text (lines split by \\n) is added to each part\'s tooltip.'),
+    partValue: { type: 'string', enum: ['value', 'share'], description: 'ribbon: the figure written under a part\'s name when the row is tall enough: its value (default) or its share of the row.' },
+    rowLabels: bool('ribbon: false drops the row names on the left.'),
+    labelColor: { type: 'string', description: 'ribbon: color of the names written inside the parts (default: the surface color).' },
     // rail: una fila de una distribución en una celda (y la columna `range` de las tablas).
     min: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'rail: low end of the rail (a field of the row, or a number).' },
     max: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'rail: high end of the rail.' },

@@ -53,6 +53,7 @@
         "dendrogram",
         "dotplot",
         "rail",
+        "ribbon",
         "barplot",
         "countplot",
         "columns",
@@ -171,6 +172,8 @@
         "hclust",
         "cluster-tree",
         "riel",
+        "cinta",
+        "cintas",
         "range-rail",
         "field-rail",
         "dot-plot",
@@ -1517,6 +1520,88 @@
     "dotSize": {
       "type": "number",
       "description": "dotplot: largest dot diameter in px (default 14)."
+    },
+    "row": {
+      "type": "string",
+      "description": "ribbon: the field naming the row each part belongs to (default \"row\")."
+    },
+    "rows": {
+      "type": "array",
+      "description": "ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "breaks": {
+      "type": "array",
+      "description": "ribbon: a dashed line with its text before a row, [{ before: rowId, label }] (an event between two counts).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rowGap": {
+      "type": "number",
+      "description": "ribbon: px between rows."
+    },
+    "gap": {
+      "type": "number",
+      "description": "ribbon: px of slot between two parts (default 1.5)."
+    },
+    "detail": {
+      "type": "string",
+      "description": "ribbon: a field whose text (lines split by \\n) is added to each part's tooltip."
+    },
+    "partValue": {
+      "type": "string",
+      "enum": [
+        "value",
+        "share"
+      ],
+      "description": "ribbon: the figure written under a part's name when the row is tall enough: its value (default) or its share of the row."
+    },
+    "rowLabels": {
+      "type": "boolean",
+      "description": "ribbon: false drops the row names on the left."
+    },
+    "labelColor": {
+      "type": "string",
+      "description": "ribbon: color of the names written inside the parts (default: the surface color)."
     },
     "min": {
       "anyOf": [
