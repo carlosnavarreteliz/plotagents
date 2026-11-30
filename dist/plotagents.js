@@ -175,6 +175,7 @@ __req("src/types/waffle.js");
 __req("src/types/dendrogram.js");
 __req("src/types/dotplot.js");
 __req("src/types/rail.js");
+__req("src/types/ribbon.js");
 
 __star.push(__req("src/base.js"));
 const __re0 = __req("src/base.js");
@@ -1965,6 +1966,7 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
     else if (it.shape === 'line') out.push(el('line', { x1: x, x2: x + sw * 1.2, y1: cy, y2: cy, stroke: it.color, strokeWidth: 2.5, strokeLinecap: it.dashed ? 'butt' : 'round', strokeDasharray: it.dashed ? '4 2.5' : null }));
     else if (it.shape === 'square' && it.dashed) out.push(el('rect', { x: x + 0.6, y: cy - sw / 2 + 0.6, width: sw - 1.2, height: sw - 1.2, rx: 2, fill: it.fill || it.color, stroke: it.stroke || it.color, strokeWidth: 1.2, strokeDasharray: '3 2' }));
     else if (it.shape === 'square') out.push(el('rect', { x, y: cy - sw / 2, width: sw, height: sw, rx: 2.5, fill: it.color }));
+    else if (it.shape === 'ring') out.push(el('circle', { cx: x + sw / 2, cy, r: sw / 2 - 1, fill: theme.surface, stroke: it.color, strokeWidth: 1.75 }));
     else if (it.shape === 'none') { /* una nota en la leyenda (p. ej. «1 cuadro = 10»): sin marca */ }
     else out.push(el('circle', { cx: x + sw / 2, cy, r: sw / 2, fill: it.color }));
     out.push(text(x + sw + 6, y + 11 * X, label, { fill: theme.lede, fontSize: size, textDecoration: it.off ? 'line-through' : null }));
@@ -2314,7 +2316,7 @@ return { "niceStep": niceStep, "niceDomain": niceDomain, "linear": linear, "log"
 __def("src/infer.js", function () {
 const { fieldsOf, fieldKind } = __req("src/data.js");
 
-const TYPES = ['bar', 'column', 'count', 'line', 'area', 'scatter', 'bubble', 'treemap', 'sunburst', 'donut', 'pie', 'heatmap', 'sankey', 'kpi', 'hist', 'kde', 'ecdf', 'regplot', 'residplot', 'jointplot', 'box', 'violin', 'strip', 'swarm', 'point', 'radar', 'network', 'chord', 'pyramid', 'flowchart', 'gantt', 'wordcloud', 'choropleth', 'symbolmap', 'pointmap', 'table', 'corr', 'pairplot', 'spark', 'bump', 'waffle', 'dendrogram', 'dotplot', 'rail'];
+const TYPES = ['bar', 'column', 'count', 'line', 'area', 'scatter', 'bubble', 'treemap', 'sunburst', 'donut', 'pie', 'heatmap', 'sankey', 'kpi', 'hist', 'kde', 'ecdf', 'regplot', 'residplot', 'jointplot', 'box', 'violin', 'strip', 'swarm', 'point', 'radar', 'network', 'chord', 'pyramid', 'flowchart', 'gantt', 'wordcloud', 'choropleth', 'symbolmap', 'pointmap', 'table', 'corr', 'pairplot', 'spark', 'bump', 'waffle', 'dendrogram', 'dotplot', 'rail', 'ribbon'];
 
 const ALIASES = {
   barplot: ['bar', { ci: true }], countplot: 'count', columns: 'column', lineplot: 'line', areaplot: 'area',
@@ -2337,7 +2339,7 @@ const ALIASES = {
   bumpchart: 'bump', 'bump-chart': 'bump', rank: 'bump', ranking: 'bump', slope: ['bump', { ends: 'first-last' }], slopegraph: ['bump', { ends: 'first-last' }], 'slope-chart': ['bump', { ends: 'first-last' }],
   'waffle-chart': 'waffle', squares: 'waffle', unitchart: 'waffle', 'unit-chart': 'waffle', cuadros: 'waffle',
   dendrograma: 'dendrogram', linkage: 'dendrogram', hclust: 'dendrogram', 'cluster-tree': 'dendrogram',
-  riel: 'rail', 'range-rail': 'rail', 'field-rail': 'rail',
+  riel: 'rail', cinta: 'ribbon', cintas: 'ribbon', 'range-rail': 'rail', 'field-rail': 'rail',
   'dot-plot': 'dotplot', wilkinson: 'dotplot', 'dot-histogram': 'dotplot', 'puntos-apilados': 'dotplot',
   tree: 'treemap', stat: 'kpi', stats: 'kpi', number: 'kpi', heat: 'heatmap', flow: 'sankey',
 };
@@ -3830,7 +3832,7 @@ return Object.assign({}, ...__star, { "default": __re0["default"] });
 });
 __def("src/charts/line.js", function () {
 const { tipper } = __req("src/tooltip.js");
-const { el, g, text, tip } = __req("src/svg.js");
+const { el, g, text, tip, barPath } = __req("src/svg.js");
 const { measure, truncate } = __req("src/text.js");
 const { makeFormat, formatDate, parseDate } = __req("src/format.js");
 const { niceDomain, linear, log, logDomain, timeTicks, dateUnit, niceStep, intStep, halfUnit } = __req("src/scale.js");
@@ -3841,7 +3843,7 @@ const { createFrame } = __req("src/frame.js");
 const { ctx } = __req("src/context.js");
 const { meanCI, mean, sd, extent } = __req("src/stats.js");
 const { chartId } = __req("src/frame.js");
-const { dashedMatcher, fromTest, hatcher, dashedDefaultLabel, DASH } = __req("src/dashed.js");
+const { dashedMatcher, fromTest, hatcher, dashedAttrs, dashedDefaultLabel, DASH } = __req("src/dashed.js");
 
 function prepareLine(spec) {
   let data = ensureData(spec);
@@ -3932,6 +3934,8 @@ function line(spec, theme, variant = 'line') {
   const multi = m.lines.length > 1;
   const stack = isArea && multi && spec.stack !== false;
   const pct = stack && (spec.stack === 'percent' || spec.normalize);
+  const loose = !isArea && (spec.connect === false || spec.mark === 'column');
+  const cols = loose && spec.mark === 'column';
   const xsAll = uniq(m.lines.flatMap((l) => l.points.map((p) => p.x))).sort((a, b) => a - b);
   if (!xsAll.length) return createFrame(spec, theme).finish([], { desc: '', type: variant });
   const en = String(locale).startsWith('en');
@@ -3959,7 +3963,7 @@ function line(spec, theme, variant = 'line') {
     }
   }
 
-  if (spec.yScale === 'log' && !stack && m.lines.some((l) => l.points.some((p) => p.y > 0))) {
+  if (spec.yScale === 'log' && !stack && !cols && m.lines.some((l) => l.points.some((p) => p.y > 0))) {
     for (const l of m.lines) for (const p of l.points) {
       if (!(p.y > 0)) p.y = NaN;
       if (!(p.lo > 0)) p.lo = NaN;
@@ -3980,8 +3984,8 @@ function line(spec, theme, variant = 'line') {
   let [ymin, ymax] = extent(allY);
   const refs = spec.refLines || [];
   for (const r of refs) if (r.y !== undefined) { ymin = Math.min(ymin, r.y); ymax = Math.max(ymax, r.y); }
-  const yLog = spec.yScale === 'log' && ymin > 0;
-  const zero = !yLog && (spec.zero ?? (isArea || (ymin >= 0 && ymin <= ymax * 0.45) || (ymax <= 0 && ymax >= ymin * 0.45)));
+  const yLog = spec.yScale === 'log' && ymin > 0 && !cols;
+  const zero = !yLog && (cols || (spec.zero ?? (isArea || (ymin >= 0 && ymin <= ymax * 0.45) || (ymax <= 0 && ymax >= ymin * 0.45))));
   if (zero) { ymin = Math.min(0, ymin); ymax = Math.max(0, ymax); }
   if (spec.yDomain) [ymin, ymax] = spec.yDomain;
 
@@ -3995,7 +3999,7 @@ function line(spec, theme, variant = 'line') {
   const fromT = fromTest(spec, (v) => (m.kind === 'category' ? m.cats.indexOf(String(v)) : typeof v === 'number' && m.kind === 'date' ? v : xValue(v, m.kind)));
   const dashedLabel = spec.dashedLabel ?? dashedDefaultLabel(locale);
 
-  const labelMode = spec.labels ?? 'auto';
+  const labelMode = spec.labels ?? (loose ? false : 'auto');
   const lastOf = (l) => [...l.points].reverse().find((p) => Number.isFinite(p.y));
   const labelSize = theme.type?.label ?? 12;
   const endText = (l) => {
@@ -4014,7 +4018,10 @@ function line(spec, theme, variant = 'line') {
   let labeled = want ? [...labelable].sort((a, b) => lastOf(b).y - lastOf(a).y).slice(0, maxLabels) : [];
   const allLabeled = labeled.length === labelable.length;
   const needLegend = multi && (!want || !allLabeled || spec.legend === true || (spec.legend && typeof spec.legend !== 'boolean')) && spec.legend !== false;
-  const legend = needLegend ? m.seriesKeys.map((s) => ({ label: s, color: colorOf(s), shape: isArea ? 'square' : 'line', dashed: dashedSeries(s) })) : [];
+  const gidD = chartId(spec, 'dash');
+  const H = hatcher(theme, gidD);
+  const keyOf = (s) => (cols ? { shape: 'square', ...(dashedSeries(s) ? { fill: H.fill(colorOf(s)), stroke: H.stroke(colorOf(s)) } : {}) } : loose ? { shape: dashedSeries(s) ? 'ring' : 'circle' } : { shape: isArea ? 'square' : 'line' });
+  const legend = needLegend ? m.seriesKeys.map((s) => ({ label: s, color: colorOf(s), ...keyOf(s), dashed: dashedSeries(s) })) : [];
   if (m.errorbar === 'band' && spec.band.label && spec.legend !== false) legend.push({ label: String(spec.band.label), key: 'band', color: colorOf(m.seriesKeys[0]), shape: 'square', opacity: 0.3 });
   const area = frame.layout(legend);
   const inside = stack ? false : spec.axisInside;
@@ -4040,19 +4047,72 @@ function line(spec, theme, variant = 'line') {
   let leftM = yAxisMargin(yTicksArr, tickF, theme, inside);
   let yTop = area.y + yAxisTop(theme, inside) + (spec.yLabel ? 16 : 0);
   let padB = 24 * ctx.textScale + (spec.xLabel ? 16 * ctx.textScale : 0);
-  if (spec._domains) { spec._domains.pad = [yTop - area.y, padB]; spec._domains.padX = [leftM, endW]; }
-  if (spec._pad) { yTop = Math.max(yTop, area.y + spec._pad[0]); padB = Math.max(padB, spec._pad[1]); }
-  if (spec._padX) { leftM = Math.max(leftM, spec._padX[0]); endW = Math.max(endW, spec._padX[1]); }
-  const inner = { x: area.x + leftM, y: yTop, w: Math.max(80, area.w - leftM - endW), h: spec._pad ? area.y + area.h - yTop - padB : area.y + area.h - yTop - 24 * ctx.textScale - (spec.xLabel ? 16 * ctx.textScale : 0) };
-  const yS = (yLog ? log : linear)(nd.min, nd.max, inner.y + inner.h, inner.y);
-
   let x0 = xsAll[0], x1 = xsAll[xsAll.length - 1];
   if (spec.xDomain) [x0, x1] = spec.xDomain.map((v) => (typeof v === 'number' ? v : m.kind === 'date' ? parseDate(v) : num(v)));
   const du = m.kind === 'date' ? dateUnit(xsAll) : null;
   const singleX = x0 === x1;
   if (singleX) { const hw = m.kind === 'date' ? halfUnit(du) : 0.5; x0 -= hw; x1 += hw; }
-  if (spec._domains) { spec._domains.y = [nd.min, nd.max]; spec._domains.x = [x0, x1]; }
   const xLog = spec.xScale === 'log' && x0 > 0;
+
+  const CG = 1.5;
+  const innerW0 = Math.max(80, area.w - leftM - endW);
+  const groupAt = new Map();
+  if (loose) for (const l of m.lines) for (const p of l.points) if (Number.isFinite(p.y)) { if (!groupAt.has(p.x)) groupAt.set(p.x, []); groupAt.get(p.x).push(l.key); }
+  const dotR = loose && !cols ? (+spec.dotRadius > 0 ? +spec.dotRadius : (M.pointRadius ?? 4) + 0.5) : 0;
+  let barW = 0, half = 0;
+  if (cols) {
+    const maxG = Math.max(1, ...[...groupAt.values()].map((a) => a.length));
+    let minDx = Infinity;
+    for (let i = 1; i < xsAll.length; i++) minDx = Math.min(minDx, xsAll[i] - xsAll[i - 1]);
+    const gapPx = Number.isFinite(minDx) && x1 > x0 ? (minDx * innerW0) / (x1 - x0) : innerW0 * 0.3;
+    const want = +spec.barWidth > 0 ? +spec.barWidth : innerW0 < 420 ? 14 : 18;
+    barW = Math.max(2, Math.min(want, (gapPx * 0.8 - (maxG - 1) * CG) / maxG));
+    half = (maxG * barW + (maxG - 1) * CG) / 2;
+  } else if (loose) half = dotR + 1;
+  const inset = loose ? Math.ceil(half + 1) : 0;
+  const halfAt = (xv) => { const n = groupAt.get(xv)?.length || 1; return cols ? (n * barW + (n - 1) * CG) / 2 : dotR; };
+
+  const spanList = stack ? [] : spansOf(spec, m, focus, dashedSeries, locale);
+  const spanSize = (theme.type?.axis ?? 12) - 0.5;
+  const spanLH = spanSize * ctx.textScale + 2;
+  const spanEdge = (xv) => (loose ? halfAt(xv) + 2 : 3);
+  const layoutSpans = (xs, maxRows = Infinity) => {
+    const ends = [];
+    return spanList.map((sp) => {
+      const a = xs(sp.from) + spanEdge(sp.from), b = Math.max(a + 1, xs(sp.to) - spanEdge(sp.to));
+      let lines = String(sp.label).split('\n');
+      if (lines.length === 1 && measure(lines[0], spanSize) > b - a && lines[0].includes(' ')) {
+        const t = lines[0], mid = t.length / 2;
+        let cut = -1;
+        for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+        lines = [t.slice(0, cut), t.slice(cut + 1)];
+      }
+      const w = Math.max(...lines.map((t) => measure(t, spanSize)));
+      const lx = Math.max(area.x, Math.min((a + b) / 2 - w / 2, area.x + area.w - w));
+      let row = ends.findIndex((e) => lx >= e + 8);
+      if (row < 0) row = ends.length < maxRows ? ends.length : ends.indexOf(Math.min(...ends));
+      ends[row] = Math.max(ends[row] ?? -Infinity, lx + w);
+      return { ...sp, a, b, lines, w, lx, row };
+    });
+  };
+  let spanRows = 0, spanRowH = 0, stripH = 0;
+  if (spanList.length) {
+    const approx = (xLog ? log : linear)(x0, x1, area.x + leftM + inset, area.x + leftM + innerW0 - inset);
+    const est = layoutSpans(approx);
+    spanRows = Math.max(...est.map((e) => e.row)) + 1;
+    spanRowH = Math.max(...est.map((e) => e.lines.length)) * spanLH + 3;
+    stripH = 12 + spanRows * spanRowH;
+    if (spec.height === undefined) { frame.setHeight(frame.height + stripH); area.h += stripH; }
+    padB += stripH;
+  }
+
+  if (spec._domains) { spec._domains.pad = [yTop - area.y, padB]; spec._domains.padX = [leftM, endW]; }
+  if (spec._pad) { yTop = Math.max(yTop, area.y + spec._pad[0]); padB = Math.max(padB, spec._pad[1]); }
+  if (spec._padX) { leftM = Math.max(leftM, spec._padX[0]); endW = Math.max(endW, spec._padX[1]); }
+  const inner = { x: area.x + leftM, y: yTop, w: Math.max(80, area.w - leftM - endW), h: spec._pad ? area.y + area.h - yTop - padB : area.y + area.h - yTop - 24 * ctx.textScale - (spec.xLabel ? 16 * ctx.textScale : 0) - stripH };
+  const yS = (yLog ? log : linear)(nd.min, nd.max, inner.y + inner.h, inner.y);
+  if (spec._domains) { spec._domains.y = [nd.min, nd.max]; spec._domains.x = [x0, x1]; }
+
   const autoDots = m.lines.every((l) => l.points.length <= 12) && m.lines.length <= 3 && !isArea;
   const pointsOpt = spec.points ?? spec.markers;
   const dotsOf = (k) => (Array.isArray(pointsOpt) ? pointsOpt.map(String).includes(k)
@@ -4065,16 +4125,17 @@ function line(spec, theme, variant = 'line') {
     const boxes = yTicksArr.map((t) => { const base = Math.round(yS(t)) + 0.5 - k; return { w: measure(tickF(t), axisSize), y0: base - axisSize * 0.75 * ctx.textScale, y1: base + 1 }; });
     const xS0 = (xLog ? log : linear)(x0, x1, inner.x, inner.x + inner.w);
     for (const l of m.lines) {
-      const r = dotsOf(l.key) ? (M.pointRadius ?? 4) : widthOf(l.key, M.lineWidth ?? 2.25) / 2 + 0.5;
+      const r = loose ? half : dotsOf(l.key) ? (M.pointRadius ?? 4) : widthOf(l.key, M.lineWidth ?? 2.25) / 2 + 0.5;
       const p = l.points.find((q) => Number.isFinite(q.y));
       if (!p) continue;
-      const px = xS0(p.x), py = yS(p.y);
-      if (boxes.some((b) => px - r < inner.x + b.w + 1 && py + r > b.y0 && py - r < b.y1)) xPad = Math.max(xPad, Math.min(Math.max(...boxes.map((b) => b.w)) + 8, inner.w * 0.25));
+      const px = xS0(p.x) + inset, py = yS(p.y);
+      const [t0, t1] = cols ? [Math.min(py, yS(0)), Math.max(py, yS(0))] : [py - r, py + r];
+      if (boxes.some((b) => px - r < inner.x + b.w + 1 && t1 > b.y0 && t0 < b.y1)) xPad = Math.max(xPad, Math.min(Math.max(...boxes.map((b) => b.w)) + 8, inner.w * 0.25));
     }
   }
   if (spec._xPad > xPad) xPad = Math.min(spec._xPad, inner.w * 0.25);
   if (spec._domains) spec._domains.xPad = xPad;
-  const xS = (xLog ? log : linear)(x0, x1, inner.x + xPad, inner.x + inner.w);
+  const xS = (xLog ? log : linear)(x0, x1, inner.x + xPad + inset, inner.x + inner.w - inset);
   const xNumFmt = m.kind === 'number' ? makeFormat(spec.xFormat, locale, xsAll) : null;
   const xFmt = (xv) => {
     if (m.kind === 'date') return formatDate(xv, du, locale);
@@ -4102,6 +4163,7 @@ function line(spec, theme, variant = 'line') {
     const tf = m.kind === 'year' ? (v) => String(v) : makeFormat(spec.xFormat ?? (ints && xMaxAbs < 1e4 ? 'integer' : undefined), locale, xsAll).tick(st);
     xItems = xS.ticks(st).map((t) => ({ pos: xS(t), label: tf(t) }));
   }
+  if (spec.xTicks === 'data' && !singleX && m.kind !== 'category') xItems = xsAll.filter((xv) => xv >= x0 && xv <= x1).map((xv) => ({ pos: xS(xv), label: xFmt(xv) }));
 
   const body = [];
   const yTicks = yS.ticks(nd.step);
@@ -4109,6 +4171,16 @@ function line(spec, theme, variant = 'line') {
   if (spec.yLabel) body.push(text(area.x, area.y + 10, spec.yLabel, { fill: theme.lede, fontSize: theme.type?.axis ?? 12, fontWeight: 500 }));
   body.push(xLabels(xItems, inner, theme, { y: inner.y + inner.h + 18, size: theme.type?.axis, steps: xSteps }));
   if (spec.xLabel) body.push(text(inner.x + inner.w, inner.y + inner.h + 36, spec.xLabel, { fill: theme.lede, fontSize: theme.type?.axis ?? 12, fontWeight: 500, textAnchor: 'end' }));
+  if (spanList.length) {
+    const sy = inner.y + inner.h + 24 * ctx.textScale + (spec.xLabel ? 16 * ctx.textScale : 0) + 4;
+    for (const sp of layoutSpans(xS, spanRows)) {
+      const top = sy + 7 + sp.row * spanRowH;
+      const parts = [el('path', { d: `M${sp.a.toFixed(1)},${sy}V${sy + 4}H${sp.b.toFixed(1)}V${sy}`, fill: 'none', stroke: theme.muted, strokeWidth: 1 })];
+      if (sp.row) { const lxm = Math.max(sp.lx + 2, Math.min((sp.a + sp.b) / 2, sp.lx + sp.w - 2)); parts.push(el('line', { x1: +lxm.toFixed(1), x2: +lxm.toFixed(1), y1: sy + 4, y2: top - 1, stroke: theme.muted, strokeWidth: 0.75, opacity: 0.7 })); }
+      sp.lines.forEach((t, i) => parts.push(text(+sp.lx.toFixed(1), +(top + spanSize * 0.8 * ctx.textScale + i * spanLH).toFixed(1), t, { fill: theme.lede, fontSize: spanSize })));
+      body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts));
+    }
+  }
 
   const placedAnn = [];
   if (isInside(theme, inside) && yTicks.length) {
@@ -4129,10 +4201,20 @@ function line(spec, theme, variant = 'line') {
     body.unshift(g({ class: 'pa-xband' }, parts));
   }
   for (const a of spec.annotations || []) {
-    const xv = m.kind === 'category' ? m.cats.indexOf(String(a.x)) : xValue(a.x, m.kind);
-    if (!Number.isFinite(xv) || xv < x0 || xv > x1) continue;
+    const av = (q) => (m.kind === 'category' ? m.cats.indexOf(String(q)) : xValue(q, m.kind));
+    let xv = av(a.x);
+    const ranged = a.to !== undefined && a.to !== null;
+    if (ranged) {
+      let xe = av(a.to);
+      if (!Number.isFinite(xv) || !Number.isFinite(xe)) continue;
+      if (xe < xv) [xv, xe] = [xe, xv];
+      xv = Math.max(xv, x0); xe = Math.min(xe, x1);
+      if (xe < xv) continue;
+      const pa = xS(xv), pb = Math.max(xS(xe), pa + 2);
+      body.unshift(el('rect', { class: 'pa-xband', x: +pa.toFixed(2), y: inner.y, width: +(pb - pa).toFixed(2), height: inner.h, fill: a.color || theme.tint, opacity: a.color ? 0.18 : 0.7 }));
+    } else if (!Number.isFinite(xv) || xv < x0 || xv > x1) continue;
     const px = Math.round(xS(xv)) + 0.5;
-    body.push(el('line', { x1: px, x2: px, y1: inner.y, y2: inner.y + inner.h, stroke: theme.muted, strokeWidth: 1, opacity: 0.8 }));
+    if (!ranged) body.push(el('line', { x1: px, x2: px, y1: inner.y, y2: inner.y + inner.h, stroke: theme.muted, strokeWidth: 1, opacity: 0.8 }));
     if (a.label) {
       const w = measure(a.label, 11.5, 500);
       const right = px + 5 + w > inner.x + inner.w;
@@ -4160,8 +4242,6 @@ function line(spec, theme, variant = 'line') {
     }
   }
   const clipD = spec.xDomain || spec.yDomain ? chartId(spec, 'clip') : null;
-  const gidD = chartId(spec, 'dash');
-  const H = hatcher(theme, gidD);
   const clipL = `${gidD}-l`, clipR = `${gidD}-r`;
 
   const rank = (l) => (!focus(l.key) ? 0 : multi && cmap.get(l.key) === theme.other && !spec.colors?.[l.key] ? 1 : 2);
@@ -4172,7 +4252,7 @@ function line(spec, theme, variant = 'line') {
   const maxPts = Math.max(64, Math.round(2 * inner.w));
   const gid = chartId(spec, 'grad');
   let defs = '';
-  const washSingle = !multi && !isArea && spec.fill !== false && !m.errorbar && zero;
+  const washSingle = !multi && !isArea && !loose && spec.fill !== false && !m.errorbar && zero;
   for (const l of drawOrder) {
     const c = colorOf(l.key);
     const segs = splitGaps(l.points, xS, yS).map((sg) => (sg.length > maxPts ? lttb(sg, maxPts) : sg));
@@ -4210,7 +4290,7 @@ function line(spec, theme, variant = 'line') {
     const sw = focus(l.key) ? (hl ? widthOf(l.key, lw) + 0.75 : widthOf(l.key, lw)) : 1.5;
     const lineAttrs = { fill: 'none', stroke: c, strokeWidth: sw, strokeLinejoin: 'round', strokeLinecap: 'round' };
     const dashAttrs = { ...lineAttrs, strokeDasharray: DASH.line };
-    if (!stack) for (const sgm of segs) {
+    if (!stack && !loose) for (const sgm of segs) {
       if (dashedSeries(l.key)) { parts.push(el('path', { d: curve(sgm.map(([a, b]) => [a, b])), ...dashAttrs })); continue; }
       const k = fromT ? sgm.findIndex(([, , p]) => fromT(p.x)) : -1;
       if (k < 0) parts.push(el('path', { d: curve(sgm.map(([a, b]) => [a, b])), ...lineAttrs }));
@@ -4223,11 +4303,21 @@ function line(spec, theme, variant = 'line') {
     const pts = segs.flat();
     const hollow = (p) => dashedSeries(l.key) || (fromT && fromT(p.x));
     const dot = ([a, b, p], r) => el('circle', { cx: a, cy: b, r, ...(hollow(p) ? { fill: theme.surface, stroke: c, strokeWidth: 1.75 } : { fill: c, stroke: theme.surface, strokeWidth: M.ring ?? 2 }) });
-    if (focus(l.key) && !stack) {
+    if (cols) for (const [a, , p] of pts) {
+      const grp = groupAt.get(p.x) || [l.key];
+      const cx = a + (grp.indexOf(l.key) - (grp.length - 1) / 2) * (barW + CG);
+      const y0 = yS(0), y1 = yS(p.y);
+      const attrs = hollow(p) ? dashedAttrs(H, c) : { fill: c };
+      parts.push(el('path', { d: barPath(cx - barW / 2, Math.min(y0, y1), barW, Math.abs(y0 - y1), p.y < 0 ? 'down' : 'up', Math.min(M.barRadius ?? 4, barW / 4)), ...attrs }));
+    } else if (loose) for (const q of pts) {
+      if (hollow(q[2])) parts.push(el('circle', { cx: q[0], cy: q[1], r: dotR + 1.5, fill: 'none', stroke: c, strokeWidth: 1.75, 'data-dashed': '1' }));
+      else parts.push(dot(q, dotR));
+    }
+    else if (focus(l.key) && !stack) {
       if (dotsOf(l.key)) for (const q of pts) parts.push(dot(q, (M.pointRadius ?? 4) - 0.5));
       else for (const sg of segs) if (sg.length === 1 && sg[0] !== pts[pts.length - 1]) parts.push(dot(sg[0], (M.pointRadius ?? 4) - 0.5));
     }
-    if (focus(l.key) && !stack) parts.push(dot(pts[pts.length - 1], (M.pointRadius ?? 4) + 0.5));
+    if (focus(l.key) && !stack && !loose) parts.push(dot(pts[pts.length - 1], (M.pointRadius ?? 4) + 0.5));
     body.push(g({ class: 'pa-m', 'data-series': l.key, ...(clipD ? { 'clip-path': `url(#${clipD})` } : {}), ...(dashedSeries(l.key) ? { 'data-dashed': '1' } : {}) }, parts));
   }
 
@@ -4294,7 +4384,7 @@ function line(spec, theme, variant = 'line') {
     body.push(el('rect', { class: 'pa-cross', x: inner.x - 4, y: inner.y, width: inner.w + 8, height: inner.h, fill: 'transparent', 'data-cross': JSON.stringify(cross), 'data-y0': inner.y, 'data-y1': inner.y + inner.h }));
   }
 
-  const desc = describeLine(m, fmt, xFmt, locale);
+  const desc = describeLine(m, fmt, xFmt, locale, cols ? 'column' : loose ? 'dot' : 'line');
   if (clipD) defs += el('clipPath', { id: clipD }, el('rect', { x: inner.x - 6, y: inner.y - 6, width: inner.w + 12, height: inner.h + 12 }));
   if (cutX !== null) defs += el('clipPath', { id: clipL }, el('rect', { x: 0, y: 0, width: cutX, height: frame.height })) + el('clipPath', { id: clipR }, el('rect', { x: cutX, y: 0, width: frame.width, height: frame.height }));
   return frame.finish(body, { desc, type: isArea ? 'area' : 'line', defs: defs + H.defs() });
@@ -4380,7 +4470,39 @@ function monotonePath(pts) {
   return d;
 }
 
-function describeLine(m, fmt, xFmt, locale = 'es') {
+/**
+ * `spans`: los tramos entre marcas seguidas. Una lista [{ from, to, label }]
+ * va tal cual; `true` / "rate" escribe el cambio promedio por unidad de x (por
+ * año en años y fechas), "change" la diferencia entera, sobre la primera serie
+ * firme (no punteada) en foco.
+ */
+function spansOf(spec, m, focus, dashedSeries, locale) {
+  const sp = spec.spans;
+  if (!sp) return [];
+  const xv = (q) => (typeof q === 'number' && m.kind === 'date' ? q : m.kind === 'category' ? m.cats.indexOf(String(q)) : xValue(q, m.kind));
+  if (Array.isArray(sp)) return sp.map((s) => {
+    let a = xv(s.from), b = xv(s.to);
+    if (b < a) [a, b] = [b, a];
+    return { from: a, to: b, label: s.label ?? '' };
+  }).filter((s) => Number.isFinite(s.from) && Number.isFinite(s.to) && s.to > s.from && s.label !== '');
+  const base = m.lines.find((l) => focus(l.key) && !dashedSeries(l.key)) || m.lines[0];
+  const pts = base.points.filter((p) => Number.isFinite(p.y));
+  const change = sp === 'change';
+  const en = String(locale).startsWith('en');
+  const perYear = m.kind === 'year' || m.kind === 'date';
+  const vals = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const dx = m.kind === 'date' ? (b.x - a.x) / 31557600000 : b.x - a.x;
+    vals.push(change ? b.y - a.y : (b.y - a.y) / dx);
+  }
+  const big = vals.some((v) => Math.abs(v) >= 100);
+  const f = makeFormat(spec.format ?? (big ? 'integer' : 'number'), locale, vals);
+  const unit = change || !perYear ? '' : en ? ' a year' : ' al año';
+  return vals.map((v, i) => ({ from: pts[i].x, to: pts[i + 1].x, label: (v > 0 ? '+' : '') + f(v) + unit }));
+}
+
+function describeLine(m, fmt, xFmt, locale = 'es', mark = 'line') {
   const en = String(locale).startsWith('en');
   const parts = m.lines.slice(0, 6).map((l) => {
     const pts = l.points.filter((p) => Number.isFinite(p.v ?? p.y));
@@ -4394,7 +4516,10 @@ function describeLine(m, fmt, xFmt, locale = 'es') {
       ? `${l.key}: from ${fmt(va)} (${xFmt(a.x)}) to ${fmt(vb)} (${xFmt(b.x)})${chs}, peak ${fmt(max.v ?? max.y)} in ${xFmt(max.x)}.`
       : `${l.key}: de ${fmt(va)} (${xFmt(a.x)}) a ${fmt(vb)} (${xFmt(b.x)})${chs}, máximo ${fmt(max.v ?? max.y)} en ${xFmt(max.x)}.`;
   });
-  return (en ? 'Line chart. ' : 'Gráfico de líneas. ') + parts.filter(Boolean).join(' ');
+  const head = mark === 'column' ? (en ? 'Columns at their dates, not connected. ' : 'Columnas en sus fechas, sin unir. ')
+    : mark === 'dot' ? (en ? 'Dots at their dates, not connected. ' : 'Puntos en sus fechas, sin unir. ')
+    : en ? 'Line chart. ' : 'Gráfico de líneas. ';
+  return head + parts.filter(Boolean).join(' ');
 }
 
 return { "prepareLine": prepareLine, "line": line, "lttb": lttb, "describeLine": describeLine };
@@ -11543,6 +11668,159 @@ function railTip({ en, label, s, fr, vals, labels = {}, past = 0, scale = null, 
 
 return { "railRefs": railRefs, "railAccessors": railAccessors, "railValues": railValues, "textOf": textOf, "railMarks": railMarks, "railTip": railTip, "railAccessor": railAccessor, "railExtent": railExtent };
 });
+__def("src/types/ribbon.js", function () {
+var __star = [];
+const { registerRenderer } = __req("src/base.js");
+const { ribbon } = __req("src/charts/ribbon.js");
+
+registerRenderer('ribbon', (s, t) => ribbon(s, t));
+
+__star.push(__req("src/base.js"));
+const __re0 = __req("src/base.js");
+
+return Object.assign({}, ...__star, { "default": __re0["default"] });
+});
+__def("src/charts/ribbon.js", function () {
+const { tipper } = __req("src/tooltip.js");
+const { el, g, text, linkWrap, esc } = __req("src/svg.js");
+const { measure, truncate } = __req("src/text.js");
+const { makeFormat, formatNumber } = __req("src/format.js");
+const { niceDomain } = __req("src/scale.js");
+const { ensureData, requireField, uniq, num, fieldsOf, fieldKind, PlotError } = __req("src/data.js");
+const { createFrame } = __req("src/frame.js");
+const { gridX } = __req("src/axes.js");
+const { langOf } = __req("src/i18n.js");
+
+const F = Number.isFinite;
+
+function ribbon(spec, theme) {
+  const locale = spec.locale || 'es';
+  const en = langOf(locale) === 'en';
+  const data = ensureData(spec);
+  const fields = fieldsOf(data);
+  const rowF = spec.row ?? spec.y ?? 'row';
+  const labelF = spec.label ?? spec.x ?? fields.find((f) => f !== rowF && fieldKind(data, f) === 'category');
+  const valueF = spec.value ?? fields.find((f) => fieldKind(data, f) === 'number');
+  requireField(data, rowF, 'row');
+  requireField(data, labelF, 'label');
+  requireField(data, valueF, 'value');
+  const hrefF = typeof spec.href === 'string' ? spec.href : null;
+  const noteF = typeof spec.detail === 'string' ? spec.detail : null;
+  const share = spec.scale === 'share' || spec.scale === 'percent';
+
+  const meta = new Map((Array.isArray(spec.rows) ? spec.rows : []).map((r) => [String(r.id), r]));
+  const ids = uniq([...meta.keys(), ...data.map((r) => String(r[rowF]))]).filter((id) => data.some((r) => String(r[rowF]) === id));
+  if (!ids.length) throw new PlotError(en ? 'The ribbon has no rows.' : 'La cinta no tiene filas.', en ? 'Pass rows with a `row`, a `label` and a positive `value`.' : 'Pasa filas con `row`, `label` y un `value` positivo.');
+  const rows = ids.map((id) => {
+    const parts = data.filter((r) => String(r[rowF]) === id && F(num(r[valueF])) && num(r[valueF]) > 0);
+    const total = parts.reduce((s, r) => s + num(r[valueF]), 0);
+    const m = meta.get(id) || {};
+    return { id, parts, total, label: m.label ?? id, note: m.note ?? '', href: m.href };
+  });
+  const fmt = makeFormat(spec.format ?? 'integer', locale, rows.map((r) => r.total));
+  const pct = (v, t) => formatNumber((100 * v) / t, 1, locale, true) + (en ? '%' : ' %');
+
+  const frame = createFrame(spec, theme, { height: 200 });
+  const area = frame.layout([]);
+  const W = frame.width;
+  const small = W < 480;
+  const RH = Math.max(8, +spec.rowHeight || (small ? 22 : 28));
+  const GAP = Math.max(2, +spec.rowGap || (small ? 10 : 12));
+  const SG = F(+spec.gap) ? Math.max(0, +spec.gap) : 1.5;
+  const labelSize = small ? 11.5 : 12.5;
+  const noteSize = small ? 10.5 : 11.5;
+  const partSize = small ? 10 : 11;
+  const hl = spec.highlight === undefined || spec.highlight === null ? null : new Set([].concat(spec.highlight).map(String));
+
+  const leftW = spec.rowLabels === false ? 0 : Math.min(area.w * (small ? 0.3 : 0.24), Math.max(...rows.map((r) => measure(r.label, labelSize, 600))) + 12);
+  const showTotal = spec.total !== false;
+  const tailOf = (r) => (showTotal ? measure(fmt(r.total), noteSize, 600) + (r.note ? measure('  ' + r.note, noteSize) : 0) + 10 : 4);
+  const x0 = area.x + leftW;
+  const full = area.w - leftW;
+  const unit = share ? null : Math.min(...rows.map((r) => (full - tailOf(r)) / r.total));
+  const lenOf = (r) => Math.max(0, share ? full - Math.max(...rows.map(tailOf)) : unit * r.total);
+
+  const breaks = new Map((Array.isArray(spec.breaks) ? spec.breaks : []).map((b) => [String(b.before), b]));
+  const BR = small ? 22 : 24;
+  let y = area.y + 2;
+  const body = [];
+  const tops = [];
+  for (const r of rows) {
+    if (breaks.has(r.id) && tops.length) {
+      const b = breaks.get(r.id);
+      const ly = y - GAP + (GAP + BR) / 2;
+      const tw = b.label ? measure(b.label, noteSize) + 10 : 0;
+      body.push(g({ class: 'pa-break' }, [
+        el('line', { x1: x0 + tw, x2: area.x + area.w, y1: ly, y2: ly, stroke: theme.muted, strokeWidth: 1, strokeDasharray: '3 3' }),
+        b.label ? text(x0, ly + noteSize * 0.36, b.label, { fill: theme.muted, fontSize: noteSize, fontStyle: 'italic' }) : '',
+      ]));
+      y += BR;
+    }
+    tops.push(y);
+    y += RH + GAP;
+  }
+  const bottom = y - GAP;
+
+  const axisOn = spec.axis ?? !share;
+  if (axisOn && !share) {
+    const maxV = Math.max(...rows.map((r) => r.total));
+    const nd = niceDomain(0, maxV, small ? 3 : 5);
+    const ticks = [];
+    for (let t = 0; t <= nd.max + nd.step / 2; t += nd.step) if (x0 + unit * t <= area.x + area.w) ticks.push(t);
+    const yFmt = makeFormat(spec.xFormat ?? spec.format ?? 'compact', locale, ticks);
+    body.unshift(gridX(ticks, (t) => x0 + unit * t, { x: x0, y: area.y, w: full, h: bottom - area.y + 4 }, theme, yFmt, { labelY: bottom + 18 }));
+  }
+
+  const TT = tipper(spec, data, locale);
+  const fill = typeof spec.color === 'string' && spec.color ? spec.color : theme.categorical[0];
+  const ink = spec.labelColor ?? theme.surface ?? '#fff';
+  rows.forEach((r, ri) => {
+    const top = tops[ri];
+    const len = lenOf(r);
+    const dim = hl && !hl.has(r.id);
+    const out = [];
+    if (leftW) out.push(linkWrap(r.href, text(x0 - 10, top + RH / 2 + labelSize * 0.36, truncate(r.label, leftW - 10, labelSize, 600), {
+      fill: theme.ink, fontSize: labelSize, fontWeight: 600, textAnchor: 'end' })));
+    let cx = x0;
+    r.parts.forEach((p, i) => {
+      const v = num(p[valueF]);
+      const w = (len * v) / r.total;
+      const sw = Math.max(0.5, w - (i < r.parts.length - 1 ? SG : 0));
+      const name = String(p[labelF]);
+      const kids = [el('rect', { x: +cx.toFixed(2), y: top, width: +sw.toFixed(2), height: RH, fill: spec.colors?.[name] ?? fill, 'fill-opacity': i % 2 ? 0.74 : 1 })];
+      const pad = 5;
+      if (spec.labels !== false && RH >= 14 && measure(name, partSize, 600) + pad * 2 <= sw) {
+        const two = RH >= 32;
+        const sub = share || spec.partValue === 'share' ? pct(v, r.total) : fmt(v);
+        const subFits = two && measure(sub, partSize - 1) + pad * 2 <= sw;
+        const by = subFits ? top + RH / 2 - 1.5 : top + RH / 2 + partSize * 0.36;
+        kids.push(text(+(cx + pad).toFixed(2), +by.toFixed(2), name, { fill: ink, fontSize: partSize, fontWeight: 600 }));
+        if (subFits) kids.push(text(+(cx + pad).toFixed(2), +(by + partSize + 1).toFixed(2), sub, { fill: ink, fontSize: partSize - 1, opacity: 0.86 }));
+      }
+      const extra = noteF && p[noteF] !== undefined && p[noteF] !== null && p[noteF] !== '' ? String(p[noteF]).split('\n') : [];
+      const dt = TT([p], name, `${fmt(v)} · ${pct(v, r.total)} ${en ? 'of' : 'de'} ${r.label}`, ...extra);
+      out.push(linkWrap(hrefF ? p[hrefF] : undefined, g({ class: 'pa-m', 'data-tip': dt }, kids)));
+      cx += w;
+    });
+    if (showTotal) {
+      const tx = x0 + len + 8;
+      const ty = top + RH / 2 + noteSize * 0.36;
+      out.push(el('text', { x: +tx.toFixed(2), y: +ty.toFixed(2), fontSize: noteSize, fill: theme.ink, 'xml:space': 'preserve' },
+        el('tspan', { fontWeight: 600 }, esc(fmt(r.total))) + (r.note ? el('tspan', { fill: theme.muted }, esc('  ' + r.note)) : '')));
+    }
+    body.push(g({ class: 'pa-ribbon-row', opacity: dim ? 0.32 : undefined }, out));
+  });
+
+  if (spec.height === undefined) frame.setHeight(bottom + (axisOn && !share ? 26 : 6) + frame.chrome);
+  const big = rows.reduce((a, b) => (b.total > a.total ? b : a));
+  const desc = en
+    ? `Ribbons: ${rows.length} rows, each split into its parts in order. Largest: ${big.label}, ${fmt(big.total)} in ${big.parts.length} parts.`
+    : `Cintas: ${rows.length} filas, cada una partida en sus partes, en orden. La mayor: ${big.label}, ${fmt(big.total)} en ${big.parts.length} partes.`;
+  return frame.finish(body, { desc, type: 'ribbon' });
+}
+
+return { "ribbon": ribbon };
+});
 __def("src/palette.js", function () {
 const { parseRgb } = __req("src/rgb.js");
 
@@ -16062,6 +16340,15 @@ const schema = {
     bin: number('dotplot: bin width in units of `x` (or `bins` for a count).'),
     ticks: { type: 'array', description: 'dotplot: your own axis ticks, [[value, label], …] (e.g. income brackets), instead of the automatic ones.', items: { anyOf: [{ type: 'number' }, { type: 'array' }] } },
     dotSize: number('dotplot: largest dot diameter in px (default 14).'),
+    row: field('ribbon: the field naming the row each part belongs to (default "row").'),
+    rows: { type: 'array', description: 'ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.', items: { type: 'object', properties: { id: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' }, note: { type: 'string' }, href: { type: 'string' } } } },
+    breaks: { type: 'array', description: 'ribbon: a dashed line with its text before a row, [{ before: rowId, label }] (an event between two counts).', items: { type: 'object', properties: { before: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' } } } },
+    rowGap: number('ribbon: px between rows.'),
+    gap: number('ribbon: px of slot between two parts (default 1.5).'),
+    detail: field('ribbon: a field whose text (lines split by \\n) is added to each part\'s tooltip.'),
+    partValue: { type: 'string', enum: ['value', 'share'], description: 'ribbon: the figure written under a part\'s name when the row is tall enough: its value (default) or its share of the row.' },
+    rowLabels: bool('ribbon: false drops the row names on the left.'),
+    labelColor: { type: 'string', description: 'ribbon: color of the names written inside the parts (default: the surface color).' },
     min: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'rail: low end of the rail (a field of the row, or a number).' },
     max: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'rail: high end of the rail.' },
     median: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'rail: the median notch.' },
@@ -16132,7 +16419,7 @@ const schema = {
     dashedLabel: { description: 'What the dashed shapes mean ("Projection", "Preliminary"): legend entry, band label and tooltip line. false hides the band label.', anyOf: [{ type: 'string' }, { type: 'boolean' }] },
     labels: { description: 'Value labels: true, false or "auto". In scatter/regplot: a number of points or a list of names to label. network: true labels every node. dendrogram: leaf labels true/false/"auto" (every k-th when they do not fit), or with `linkage`, the list of leaf names.', anyOf: [{ type: 'boolean' }, { type: 'string' }, { type: 'number' }, { type: 'array', items: { type: 'string' } }] },
     refLines: { type: 'array', description: 'Reference lines (targets, averages). dotplot: vertical lines at `x` (a number, or a field whose rows all hold the same value), label on top; `showValue: false` writes the label without the value, on the line and in its tooltip; `dash: true` (3 3) or an SVG dash pattern ("4 2") dashes it.', items: { type: 'object', properties: { y: { type: 'number' }, x: { anyOf: [{ type: 'number' }, { type: 'string' }] }, value: { type: 'number' }, label: { type: 'string' }, color: { type: 'string' }, showValue: { type: 'boolean' }, dash: { anyOf: [{ type: 'boolean' }, { type: 'string' }] } } } },
-    annotations: { type: 'array', description: 'line/area: events on the x axis.', items: { type: 'object', properties: { x: {}, label: { type: 'string' } } } },
+    annotations: { type: 'array', description: 'line/area: events on the x axis. With `to`, a range (a war between two censuses): shaded from `x` to `to`, its label at the start and never truncated.', items: { type: 'object', properties: { x: {}, to: {}, label: { type: 'string' }, color: { type: 'string' } } } },
 
     stack: { description: 'bar/area: true stacks; "percent" stacks to 100%.', anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['percent'] }] },
     horizontal: { type: 'boolean', description: 'Force horizontal orientation (otherwise chosen from label length and count).' },
@@ -16141,6 +16428,10 @@ const schema = {
     labelsFor: { type: 'object', additionalProperties: { type: 'string' }, description: 'Wide table (y as a list): display names per column, e.g. { "rev": "Revenue" }.' },
     index: { type: 'boolean', description: 'line: rebase each series to 100 at its first value (compare growth without a dual axis).' },
     curve: { type: 'string', enum: ['linear', 'smooth', 'step'] },
+    connect: bool('line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses, nothing counted in between). No end labels by default; series go in the legend, and a `dashed` series is hollow.'),
+    mark: { type: 'string', enum: ['dot', 'column'], description: 'line with `connect: false`: each value is a dot (default) or a column of fixed width from zero (`"column"` implies `connect: false`; no log scale). Series that share an x stand side by side around it.' },
+    barWidth: number('line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch.'),
+    spans: { description: 'line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or "rate": the average change per x unit ("+12.300 al año" on years and dates); "change": the whole difference; or your own [{ from, to, label }] ("\\n" breaks lines). Computed on the first non-dashed series in focus.', anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['rate', 'change'] }, { type: 'array', items: { type: 'object', properties: { from: {}, to: {}, label: { type: 'string' } } } }] },
     aggregate: { type: 'string', enum: ['sum', 'mean', 'max', 'min', 'count', 'last', 'first'], description: 'How to combine repeated rows. Default sum.' },
     ci: { description: 'line/bar/regplot: confidence interval (true = 95, or a number). In line/bar it switches the estimator to the mean.', anyOf: [{ type: 'boolean' }, { type: 'number' }] },
     errorbar: { type: 'string', enum: ['ci', 'sd', 'se', 'pi', 'none'], description: 'Error bar or band type.' },
@@ -16231,7 +16522,7 @@ const schema = {
     labelFormat: { description: 'heatmap: format of the number written inside each cell, apart from the tooltip and legend (same forms as `format`). From JS a function; returning "" leaves that cell without a numeral.', anyOf: [{ type: 'string' }, { type: 'object' }] },
     xGroup: field('bar/heatmap/strip/box…: group consecutive categories of the horizontal axis (bar: of the category axis, either orientation). A tinted band with the group name runs along the axis; nothing is reordered.'),
     yGroup: field('heatmap: group consecutive rows; bar/strip: same as xGroup on a horizontal chart.'),
-    xTicks: { type: 'object', properties: { every: { type: 'integer', minimum: 1 } }, description: 'heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide.' },
+    xTicks: { anyOf: [{ type: 'object', properties: { every: { type: 'integer', minimum: 1 } } }, { type: 'string', enum: ['data'] }], description: 'heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide. line: "data" puts a tick at every x that holds a value (the census years) instead of round steps.' },
     yTicks: { type: 'object', properties: { every: { type: 'integer', minimum: 1 } }, description: 'heatmap: label every Nth row; bar/strip horizontal: every Nth category.' },
     vars: { type: 'array', items: { type: 'string' }, description: 'corr/pairplot: the numeric fields to relate, in order (seaborn `vars`). Default: every numeric field (pairplot: the first 6). `y: [...]` works too.' },
     method: { type: 'string', enum: ['pearson', 'spearman'], description: 'corr: correlation coefficient. "pearson" (default, linear) or "spearman" (ranks: monotonic relations, robust to outliers).' },

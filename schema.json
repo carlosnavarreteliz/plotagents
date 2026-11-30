@@ -2310,12 +2310,16 @@
     },
     "annotations": {
       "type": "array",
-      "description": "line/area: events on the x axis.",
+      "description": "line/area: events on the x axis. With `to`, a range (a war between two censuses): shaded from `x` to `to`, its label at the start and never truncated.",
       "items": {
         "type": "object",
         "properties": {
           "x": {},
+          "to": {},
           "label": {
+            "type": "string"
+          },
+          "color": {
             "type": "string"
           }
         }
@@ -2364,6 +2368,50 @@
         "linear",
         "smooth",
         "step"
+      ]
+    },
+    "connect": {
+      "type": "boolean",
+      "description": "line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses, nothing counted in between). No end labels by default; series go in the legend, and a `dashed` series is hollow."
+    },
+    "mark": {
+      "type": "string",
+      "enum": [
+        "dot",
+        "column"
+      ],
+      "description": "line with `connect: false`: each value is a dot (default) or a column of fixed width from zero (`\"column\"` implies `connect: false`; no log scale). Series that share an x stand side by side around it."
+    },
+    "barWidth": {
+      "type": "number",
+      "description": "line with `mark: \"column\"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch."
+    },
+    "spans": {
+      "description": "line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or \"rate\": the average change per x unit (\"+12.300 al año\" on years and dates); \"change\": the whole difference; or your own [{ from, to, label }] (\"\\n\" breaks lines). Computed on the first non-dashed series in focus.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "rate",
+            "change"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {},
+              "to": {},
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
       ]
     },
     "aggregate": {
@@ -3129,14 +3177,24 @@
       "description": "heatmap: group consecutive rows; bar/strip: same as xGroup on a horizontal chart."
     },
     "xTicks": {
-      "type": "object",
-      "properties": {
-        "every": {
-          "type": "integer",
-          "minimum": 1
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "every": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "string",
+          "enum": [
+            "data"
+          ]
         }
-      },
-      "description": "heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide."
+      ],
+      "description": "heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide. line: \"data\" puts a tick at every x that holds a value (the census years) instead of round steps."
     },
     "yTicks": {
       "type": "object",
