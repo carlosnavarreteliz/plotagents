@@ -50,7 +50,10 @@ export function fromTest(spec, toNum) {
   return Number.isFinite(t) ? (x) => Number.isFinite(x) && x >= t : null;
 }
 
-const isHex = (c) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(c || ''));
+// Un color que se puede mezclar: hex o rgb()/rgba(). Tiene que aceptar los
+// dos: plotWithVars dibuja una vez con el respaldo (hex) y otra con una sonda
+// rgba(), y el dibujo de ambas debe ser el mismo salvo en los colores.
+const isHex = (c) => /^#[0-9a-f]{3}([0-9a-f]{3})?$|^rgba?\(/i.test(String(c || '').trim());
 
 /**
  * Fábrica de rellenos rayados, uno por color. `fill(c)` da el url(#…) y

@@ -91,3 +91,25 @@ test('loose marks validate, and connected lines are unchanged', () => {
   assert.deepEqual(r.warnings.filter((w) => /Unknown option/.test(w.message)), []);
   assert.ok(/fill="none"/.test(plot(base)));
 });
+
+// The site draws every chart with two skins whose colours are `var(--x, fallback)`.
+// plotWithVars draws once with the fallbacks (hex) and once with rgba() probes and
+// requires both drawings to differ only in colours: a hatch pattern built one way
+// for hex and another for rgba() used to throw.
+test('dashed loose marks render through plotWithVars (var() colours, two skins)', () => {
+  const v = (name, fb) => `var(${name}, ${fb})`;
+  const theme = (i) => ({ extends: 'papel', surface: v('--paper', ['#fbf7f1', '#ffffff'][i]), ink: v('--ink', ['#2f2a24', '#10202f'][i]), muted: v('--ink-3', ['#9d9284', '#8496a8'][i]), grid: v('--line-soft', ['#ebe2d3', '#eaeff5'][i]) });
+  const skins = [
+    { theme: theme(0), colors: { Final: v('--accent', '#5a6fae'), Preliminary: v('--accent', '#5a6fae') } },
+    { when: 'html:not(.painted)', theme: theme(1), colors: { Final: v('--accent', '#0b3f8c'), Preliminary: v('--accent', '#0b3f8c') } },
+  ];
+  const spec = { ...base, data: withPrelim, series: 'figure', dashed: ['Preliminary'], dashedLabel: 'Preliminary', crosshair: false, skins };
+  for (const extra of [{ mark: 'column' }, { connect: false }, { mark: 'column', theme: undefined, skins: skins.map(({ colors, ...s }) => s) }]) {
+    const svg = plot({ ...spec, ...extra });
+    if (extra.mark === 'column') assert.match(svg, /<pattern /);
+    else assert.match(svg, /fill="none"[^>]*data-dashed="1"/);
+    assert.match(svg, /var\(--accent, #5a6fae\)|--pa-s\d/);
+  }
+  // The same holds for bars, which share the hatch.
+  assert.doesNotThrow(() => plot({ type: 'bar', data: [{ c: 'a', v: 1 }, { c: 'b', v: 2 }], x: 'c', y: 'v', dashed: ['b'], skins: skins.map(({ colors, ...s }) => s) }));
+});
