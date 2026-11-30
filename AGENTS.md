@@ -50,7 +50,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Who is connected to whom | `network` | edges `from`, `to`, `value?`; `nodes?` with `group`; `layout?` |
 | Exchanges between a few groups | `chord` | `from`, `to`, `value` |
 | Age structure | `pyramid` | `age`, `sex`, `value` |
-| Age structure census by census | `pyramid` + `views` + `perYear: true` | one view per census (`{ id, label, data }`), irregular brackets per year of age, `compareData` outline on top, `viewSelector` for CSS-only switching |
+| Age structure census by census | `pyramid` + `views` + `perYear: true` | one view per census (`{ id, label, data }`), irregular brackets per year of age (`ageBounds: "touching" | "auto"` or `ageEnd` for books whose brackets touch; `overflow: "mark"` so month brackets do not set the scale), `compareData` outline on top, `viewSelector` for CSS-only switching |
 | A process with decisions | `flowchart` | `nodes` (`type`, `lane`), `edges` (`label`) |
 | Flows between stages | `sankey` | `from`, `to`, `value` |
 | One or more numbers | `kpi` | `items: [{ label, value, delta, period, trend, target, good }]` |

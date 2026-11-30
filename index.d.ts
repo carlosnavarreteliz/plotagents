@@ -211,6 +211,8 @@ export interface PyramidView {
   /** An outline shown only in this view (the spec-level one stays on top of every view). */
   compareData?: Row[];
   ageUnknown?: string | string[];
+  /** How this view's printed ends are read, when its book uses another convention. */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
   tooltip?: Spec['tooltip'];
   age?: string;
   sex?: string;
@@ -635,7 +637,14 @@ export interface Spec {
   ageMax?: number;
   /** pyramid: fields with each bracket's first and last age (inclusive; empty `ageTo` = open), instead of reading the labels. */
   ageFrom?: string;
+  /** pyramid: field with each bracket's printed end, read by `ageBounds` (default: last age included). */
   ageTo?: string;
+  /** pyramid: field with each bracket's exclusive end (the next bracket's start); wins over `ageTo` where filled. */
+  ageEnd?: string;
+  /** pyramid: how a printed end (label or `ageTo`) is read: "inclusive" (default, "0-4" covers up to 5), "touching" (the next bracket's start: "de 7 a 15", "de 15 a 25") or "auto" (inclusive unless it would overlap the next bracket). */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
+  /** pyramid with `views` or `perYear`: "fit" (default) scales to every bar; "mark" lets brackets under one year exceed the common scale, cut at the edge with a tip and their value. Bars beyond a fixed `xDomain` are always marked. */
+  overflow?: 'fit' | 'mark';
   /** pyramid: labels that mean unknown age, besides the recognized ones ("ignorada", "sin dato", "unknown"…); written apart, never spread. */
   ageUnknown?: string | string[];
   /** pyramid: legend name of the `compareData` outline. */

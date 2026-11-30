@@ -113,3 +113,81 @@ test('dashed open brackets render through plotWithVars (var() theme, two skins)'
   const skins = [{ theme: { surface: v('--paper', '#fbf7f1'), ink: v('--ink', '#2f2a24') } }, { when: 'html.c', theme: { surface: v('--paper', '#ffffff'), ink: v('--ink', '#10202f') } }];
   assert.doesNotThrow(() => plot({ ...base, skins, compareData: recent, views: [{ id: 'a', data: old }, { id: 'b', data: recent }] }));
 });
+
+test('parseAge reads months, «de … a …», «hasta» and touching ends', () => {
+  assert.deepEqual(parseAge('de 7 a 15'), { lo: 7, hi: 16 });
+  assert.deepEqual(parseAge('de 7 a 15', { touching: true }), { lo: 7, hi: 15 });
+  assert.deepEqual(parseAge('0-4', { touching: true }), { lo: 0, hi: 4 });
+  assert.deepEqual(parseAge('Hasta 1 mes', { touching: true }), { lo: 0, hi: 1 / 12 });
+  assert.deepEqual(parseAge('De 1 a 3 meses', { touching: true }), { lo: 1 / 12, hi: 3 / 12 });
+  assert.deepEqual(parseAge('De 6 meses a 1 año', { touching: true }), { lo: 0.5, hi: 1 });
+  assert.deepEqual(parseAge('Menores de 6 meses'), { lo: 0, hi: 0.5 });
+  assert.deepEqual(parseAge('De 100 adelante'), { lo: 100, open: true });
+  assert.equal(parseAge('de 15 a 15', { touching: true }), null);
+});
+
+// A book of 1895: months under one year, brackets that touch, and an open end.
+const book = [['Hasta 1 mes', 0, 1 / 12, 60], ['De 1 a 3 meses', 1 / 12, 3 / 12, 90], ['De 3 a 6 meses', 3 / 12, 6 / 12, 105], ['De 6 meses a 1 año', 0.5, 1, 200],
+  ['De 1 a 7', 1, 7, 1500], ['De 7 a 15', 7, 15, 1600], ['De 15 a 25', 15, 25, 1700], ['De 25 a 50', 25, 50, 2600], ['De 50 a 80', 50, 80, 900], ['De 80 adelante', 80, null, 60]];
+const bookRows = (f) => book.flatMap(([edad, d, h, n]) => ['H', 'M'].map((sexo) => ({ edad, sexo, n, d, ...f(d, h) })));
+const tipBox = (svg, age, side = 'M') => {
+  const m = new RegExp(`data-tip="${age} · ${side}[^"]*"><rect x="[\\d.]+" y="([\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`).exec(svg);
+  return { y: +m[1], h: +m[2] };
+};
+
+test('ageBounds "touching", "auto" and ageEnd draw the same brackets, with no subtraction', () => {
+  const s = { ...base, ageFrom: 'd', ageMax: 100, height: 560 };
+  const a = plot({ ...s, data: bookRows(() => ({})), ageFrom: undefined, ageBounds: 'touching' });
+  const b = plot({ ...s, data: bookRows((d, h) => ({ t: h })), ageTo: 't', ageBounds: 'auto' });
+  const c = plot({ ...s, data: bookRows((d, h) => ({ e: h })), ageEnd: 'e' });
+  for (const age of ['De 7 a 15', 'De 15 a 25', 'Hasta 1 mes']) {
+    assert.deepEqual(tipBox(a, age), tipBox(b, age), age);
+    assert.deepEqual(tipBox(a, age), tipBox(c, age), age);
+  }
+  // 7 to 15 is 8 years: 8/10 of 15 to 25.
+  const x = tipBox(a, 'De 7 a 15'), y = tipBox(a, 'De 15 a 25');
+  assert.ok(Math.abs(x.h / y.h - 0.8) < 0.01, `${x.h} vs ${y.h}`);
+  // An end past the next start still overlaps under "touching": an error, not a silent drawing.
+  assert.throws(() => plot({ ...s, data: bookRows((d, h) => ({ t: h === null ? null : h + 1 })), ageTo: 't', ageBounds: 'touching' }), /se pisan/);
+});
+
+test('ageBounds "auto" reads a mixed table: inclusive unless it would overlap the next bracket', () => {
+  const mixed = [['Menores de 1 año', 0, 1, 100], ['De 1 a 5 años', 1, 5, 400], ['De 6 a 9 años', 6, 9, 380], ['De 10 y más', 10, null, 2000]];
+  const data = mixed.flatMap(([edad, d, t, n]) => ['H', 'M'].map((sexo) => ({ edad, sexo, n, d, t })));
+  const svg = plot({ ...base, data, ageFrom: 'd', ageTo: 't', ageBounds: 'auto', ageMax: 40, height: 400 });
+  // «Menores de 1» covers one year (0 to 1), «De 1 a 5» five (1 to 6).
+  const a = tipBox(svg, 'Menores de 1 año'), b = tipBox(svg, 'De 1 a 5 años');
+  assert.ok(Math.abs(b.h / a.h - 5) < 0.05, `${a.h} vs ${b.h}`);
+  assert.throws(() => plot({ ...base, data, ageBounds: 'between' }), /ageBounds/);
+});
+
+test('overflow "mark": months do not set the common scale; the bar beyond is cut, tipped and labelled', () => {
+  const data = bookRows(() => ({}));
+  const s = { ...base, ageBounds: 'touching', ageMax: 100, height: 560, width: 720 };
+  const fit = plot({ ...s, data });
+  const mark = plot({ ...s, data, overflow: 'mark' });
+  assert.doesNotMatch(fit, /pa-over/);
+  assert.match(mark, /class="pa-over"/);
+  // One tip per side for the four contiguous month bars, and the largest value written once per side.
+  assert.equal((mark.match(/<path[^>]*class="pa-over"/g) || []).length, 2);
+  assert.match(mark, /Se sale de la escala: dibujada hasta/);
+  // Year-wide bars are longer under "mark" (the scale is no longer set by months).
+  const w = (svg) => { const m = /data-tip="De 1 a 7 · M[^"]*"><rect[^>]*\/><path d="M([\d.]+),[\d.]+H([\d.]+)/.exec(svg); return +m[2] - +m[1]; };
+  assert.ok(w(mark) > 2 * w(fit), `${w(fit)} vs ${w(mark)}`);
+  // No bar crosses the frame.
+  for (const m of mark.matchAll(/<path d="M([\d.]+),[\d.]+H([\d.]+)/g)) assert.ok(+m[2] <= 720, m[0]);
+  // The marks take the skin colours like the bars (var() theme and sides, two skins).
+  const v = (n, fb) => `var(${n}, ${fb})`;
+  const skins = [{ theme: { surface: v('--paper', '#fbf7f1'), ink: v('--ink', '#2f2a24') }, colors: { H: v('--h', '#3344aa'), M: v('--m', '#cc2255') } }, { when: 'html.c', theme: { surface: v('--paper', '#ffffff'), ink: v('--ink', '#10202f') }, colors: { H: v('--h', '#112266'), M: v('--m', '#aa0033') } }];
+  const sk = plot({ ...s, data, overflow: 'mark', skins, views: [{ id: 'a', data }] });
+  assert.match(sk, /<path[^>]*class="pa-over"[^>]*style="fill:var\(--pa-s\d+\)"/);
+});
+
+test('a bar beyond a fixed xDomain is marked; views share one scale', () => {
+  const v1 = bookRows(() => ({})), v2 = rows([['0-14', 3000], ['15-64', 6000], ['65 y más', 900]]);
+  const svg = plot({ ...base, ageBounds: 'touching', views: [{ id: 'a', data: v1 }, { id: 'b', data: v2, ageBounds: 'inclusive' }], xDomain: [0, 0.01], height: 560 });
+  assert.match(svg, /class="pa-over"/);
+  const r = safePlot({ ...base, ageBounds: 'touching', overflow: 'mark', ageFrom: 'd', ageEnd: 'e', views: [{ id: 'a', data: bookRows((d, h) => ({ e: h })) }] });
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  assert.deepEqual(r.warnings, []);
+});

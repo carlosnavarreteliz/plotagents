@@ -204,19 +204,43 @@ export function pyramid(spec, theme) {
 
 const UNKNOWN_AGE = /ignor|sin dato|no sabe|no declar|no respond|desconoc|unknown|not stated|no data|n\/a/i;
 
-/** El tramo de un rótulo: { lo, hi } en años (hi exclusivo), { lo, open } o { unknown }; null si no se lee. */
-export function parseAge(label) {
-  const s = String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const NUM = '(\\d+(?:[.,]\\d+)?)';
+const UNIT = '(meses|mes|months?|años?|anos?|years?)';
+const isMonth = (u) => !!u && /^m/.test(u);
+const yrs = (n, u) => { const x = +String(n).replace(',', '.'); return isMonth(u) ? x / 12 : x; };
+const unitOf = (u) => (isMonth(u) ? 1 / 12 : 1);
+const RE_UNDER = new RegExp(`^(?:menos de|menores de|under|less than|<)\\s*${NUM}\\s*${UNIT}?`);
+const RE_UPTO = new RegExp(`^(?:hasta|up to)\\s*${NUM}\\s*${UNIT}?`);
+const RE_OPEN = new RegExp(`^${NUM}\\s*${UNIT}?\\s*(?:\\+|y m[aá]s|o m[aá]s|(?:en )?adelante|and over|and older|or more|or older)`);
+const RE_RANGE = new RegExp(`^${NUM}\\s*${UNIT}?\\s*(?:-|–|—|a|al|to|hasta)\\s*${NUM}\\s*${UNIT}?`);
+const RE_ONE = new RegExp(`^${NUM}\\s*${UNIT}?$`);
+
+/**
+ * El tramo de un rótulo: { lo, hi } en años (hi exclusivo), { lo, open } o
+ * { unknown }; null si no se lee. Lee meses («de 1 a 3 meses» = 1/12 a 3/12).
+ * Por defecto el fin impreso es una edad cumplida incluida («0-4» cubre hasta
+ * los 5); con `{ touching: true }` es el comienzo del tramo siguiente, como en
+ * los libros que imprimen «de 7 a 15», «de 15 a 25» (7-15 cubre de 7 a 15).
+ */
+export function parseAge(label, opts = {}) {
+  const ex = opts.touching === true;
+  let s = String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!s || UNKNOWN_AGE.test(s)) return { unknown: true };
+  s = s.replace(/^(?:de|desde|from)\s+(?=\d)/, '');
   let m;
-  if ((m = /^(?:menos de|under|less than|<)\s*(\d+)/.exec(s))) return { lo: 0, hi: +m[1] };
-  if ((m = /^(\d+)\s*(?:años?|years?)?\s*(?:\+|y m[aá]s|o m[aá]s|and over|and older|or more|or older)/.exec(s))) return { lo: +m[1], open: true };
-  if ((m = /^(\d+)\s*(?:-|–|—|a|al|to)\s*(\d+)/.exec(s))) return +m[2] >= +m[1] ? { lo: +m[1], hi: +m[2] + 1 } : null;
-  if ((m = /^(\d+)\s*(?:años?|years?)?$/.exec(s))) return { lo: +m[1], hi: +m[1] + 1 };
+  if ((m = RE_UNDER.exec(s))) return { lo: 0, hi: yrs(m[1], m[2]) };
+  if ((m = RE_UPTO.exec(s))) return { lo: 0, hi: yrs(m[1], m[2]) + (ex ? 0 : unitOf(m[2])) };
+  if ((m = RE_OPEN.exec(s))) return { lo: yrs(m[1], m[2]), open: true };
+  if ((m = RE_RANGE.exec(s))) {
+    const lo = yrs(m[1], m[2] || m[4]), end = yrs(m[3], m[4]);
+    const hi = end + (ex ? 0 : unitOf(m[4]));
+    return (ex ? end > lo : end >= lo) ? { lo, hi } : null;
+  }
+  if ((m = RE_ONE.exec(s))) { const lo = yrs(m[1], m[2]); return { lo, hi: lo + unitOf(m[2]) }; }
   return null;
 }
 
-const VIEW_FIXED_PYR = ['type', 'width', 'height', 'title', 'subtitle', 'source', 'views', 'viewSelector', 'skins', 'facet', 'perYear', 'percent', 'xDomain', 'ageMax', 'sides', 'colors', 'format', 'legend', 'compareLabel', 'idPrefix', 'ageFrom', 'ageTo'];
+const VIEW_FIXED_PYR = ['type', 'width', 'height', 'title', 'subtitle', 'source', 'views', 'viewSelector', 'skins', 'facet', 'perYear', 'percent', 'xDomain', 'ageMax', 'sides', 'colors', 'format', 'legend', 'compareLabel', 'idPrefix', 'ageFrom', 'ageTo', 'ageEnd', 'overflow'];
 
 function layerModel(s, locale) {
   const data = ensureData(s);
@@ -225,28 +249,40 @@ function layerModel(s, locale) {
   const nums = fields.filter((f) => fieldKind(data, f) === 'number');
   const ageF = s.age ?? s.y ?? cats.find((f) => /edad|age|tramo|grupo/i.test(f)) ?? cats[0];
   const sideF = s.sex ?? s.series ?? s.hue ?? cats.find((f) => f !== ageF && /sexo|sex|gender|género|genero/i.test(f)) ?? cats.find((f) => f !== ageF);
-  const valF = s.value ?? s.x ?? nums.find((f) => f !== ageF && f !== sideF && f !== s.ageFrom && f !== s.ageTo);
+  const valF = s.value ?? s.x ?? nums.find((f) => f !== ageF && f !== sideF && f !== s.ageFrom && f !== s.ageTo && f !== s.ageEnd);
   requireField(data, ageF, 'age');
   requireField(data, sideF, 'series');
   requireField(data, valF, 'value');
   const unknownSet = new Set([].concat(s.ageUnknown ?? []).map(String));
-  const ageOf = (r, lab) => {
+  // `ageBounds`: "inclusive" (por defecto, el fin impreso es la última edad cumplida),
+  // "touching" (el fin impreso es el comienzo del siguiente) o "auto" (inclusivo,
+  // salvo donde así pisaría al siguiente: ahí el fin impreso es ese comienzo).
+  const bounds = s.ageBounds ?? 'inclusive';
+  if (!['inclusive', 'touching', 'auto'].includes(bounds)) throw new PlotError(T(`Unknown ageBounds "${bounds}".`, `ageBounds "${bounds}" no existe.`, locale), T('Use "inclusive", "touching" or "auto".', 'Usa "inclusive", "touching" o "auto".', locale));
+  const touching = bounds === 'touching';
+  const ageOf = (r, lab, touching) => {
     if (unknownSet.has(lab)) return { unknown: true };
     if (s.ageFrom) {
       const lo = num(r[s.ageFrom]);
       if (!Number.isFinite(lo)) return { unknown: true };
+      // `ageEnd` es exclusivo (el comienzo del siguiente); `ageTo`, la última edad incluida.
+      const end = s.ageEnd ? num(r[s.ageEnd]) : NaN;
+      if (Number.isFinite(end)) return end > lo ? { lo, hi: end } : null;
       const to = s.ageTo ? num(r[s.ageTo]) : NaN;
-      return Number.isFinite(to) ? { lo, hi: to + 1 } : { lo, open: true };
+      if (!Number.isFinite(to)) return { lo, open: true };
+      return touching ? (to > lo ? { lo, hi: to } : null) : { lo, hi: to + 1 };
     }
-    return parseAge(lab);
+    return parseAge(lab, { touching });
   };
   const map = new Map();
   for (const r of data) {
     const lab = String(r[ageF]);
     let b = map.get(lab);
     if (!b) {
-      const a = ageOf(r, lab);
-      if (!a) throw new PlotError(T(`Cannot read the age bracket "${lab}".`, `No se entiende el tramo de edad "${lab}".`, locale), T('Write it as "0-4", "80 and over", "under 1" or a single age, or give `ageFrom` / `ageTo` fields (ageTo empty = open bracket); `ageUnknown: ["…"]` names an unknown-age row.', 'Escríbelo como "0-4", "80 y más", "menos de 1" o una edad sola, o da los campos `ageFrom` / `ageTo` (ageTo vacío = tramo abierto); `ageUnknown: ["…"]` nombra la fila de edad ignorada.', locale));
+      let a = ageOf(r, lab, touching);
+      // Con "auto" se guarda también la lectura exclusiva, por si la inclusiva pisa al siguiente.
+      if (a && bounds === 'auto' && !a.unknown && !a.open) { const x = ageOf(r, lab, true); if (x && !x.open && !x.unknown) a = { ...a, hiEx: x.hi }; }
+      if (!a) throw new PlotError(T(`Cannot read the age bracket "${lab}".`, `No se entiende el tramo de edad "${lab}".`, locale), T('Write it as "0-4", "80 and over", "under 1", "1 to 3 months" or a single age, or give `ageFrom` with `ageTo` (last age included) or `ageEnd` (next bracket\'s start), larger than `ageFrom`; empty = open bracket. `ageUnknown: ["…"]` names an unknown-age row.', 'Escríbelo como "0-4", "80 y más", "menos de 1", "de 1 a 3 meses" o una edad sola, o da `ageFrom` con `ageTo` (última edad incluida) o `ageEnd` (comienzo del tramo siguiente), mayor que `ageFrom`; vacío = tramo abierto. `ageUnknown: ["…"]` nombra la fila de edad ignorada.', locale));
       b = { label: lab, ...a, v: new Map() };
       map.set(lab, b);
     }
@@ -255,7 +291,17 @@ function layerModel(s, locale) {
   }
   const list = [...map.values()];
   const total = list.reduce((a, b) => a + [...b.v.values()].reduce((x, y) => x + y, 0), 0) || 1;
-  return { data, ageF, sideF, valF, total, known: list.filter((b) => !b.unknown).sort((a, b) => a.lo - b.lo || (a.hi ?? Infinity) - (b.hi ?? Infinity)), unknown: list.filter((b) => b.unknown), sides: s.sides ?? uniq(data.map((r) => String(r[sideF]))) };
+  const known = list.filter((b) => !b.unknown).sort((a, b) => a.lo - b.lo || (a.hi ?? Infinity) - (b.hi ?? Infinity));
+  // Tramos que se tocan: uno sin fin termina donde empieza el siguiente; con "auto", el
+  // que pisaría al siguiente termina donde éste empieza; dos que aún se pisan son un error.
+  if (bounds !== 'inclusive') known.forEach((b, i) => {
+    const nx = known[i + 1];
+    if (b.hiEx !== undefined) { if (nx && b.hi > nx.lo + 1e-3 && Math.abs(b.hiEx - nx.lo) <= 1e-3) b.hi = nx.lo; delete b.hiEx; }
+    if (!nx) return;
+    if (b.open) { delete b.open; b.hi = nx.lo; }
+    if (b.hi > nx.lo + 1e-3) throw new PlotError(T(`Age brackets "${b.label}" and "${nx.label}" overlap.`, `Los tramos "${b.label}" y "${nx.label}" se pisan.`, locale), T(`With \`ageBounds: "${bounds}"\` each bracket ends at most where the next one starts; check the ends.`, `Con \`ageBounds: "${bounds}"\` cada tramo termina a lo más donde empieza el siguiente; revisa los fines.`, locale));
+  });
+  return { data, ageF, sideF, valF, total, known, unknown: list.filter((b) => b.unknown), sides: s.sides ?? uniq(data.map((r) => String(r[sideF]))) };
 }
 
 function pyramidLayers(spec, theme) {
@@ -289,7 +335,10 @@ function pyramidLayers(spec, theme) {
   const span = (b) => (b.open ? Math.max(1, ageMax - b.lo) : b.hi - b.lo);
   const raw = (m, b, side) => { const v = b.v.get(side) || 0; return pct ? v / m.total : v; };
   const shown = (m, b, side) => (perYear ? raw(m, b, side) / span(b) : raw(m, b, side));
-  const vmax = Math.max(1e-9, ...models.flatMap((m) => m.known.flatMap((b) => sides.map((sd) => shown(m, b, sd)))));
+  // `overflow: "mark"`: con `perYear`, los tramos de menos de un año (meses) no fijan la
+  // escala común; la barra que se pasa del marco se corta en el borde y se marca.
+  const sets = (b) => !(spec.overflow === 'mark' && perYear && !b.open && span(b) < 1 - 1e-6);
+  const vmax = Math.max(1e-9, ...models.flatMap((m) => m.known.filter(sets).flatMap((b) => sides.map((sd) => shown(m, b, sd)))));
   if (spec._domains) { spec._domains.x = [0, vmax]; if (perYear) spec._domains.y = [0, ageMax]; }
 
   const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, [vmax]);
@@ -374,6 +423,25 @@ function pyramidLayers(spec, theme) {
   }).join('');
 
   const unitTxt = T('per year of age', 'por año de edad', locale);
+  // Una barra que se pasa de la escala: punta hacia afuera en el borde y su valor encima.
+  // Las contiguas (meses) van juntas: una punta y la mayor cifra; cada una dice la suya al pasar.
+  const overMarks = (over, k) => {
+    const out = [];
+    const xe = k === 0 ? cx0 - len(dmax) : cx1 + len(dmax);
+    const dir = k === 0 ? -1 : 1;
+    const runs = [];
+    for (const o of over.sort((a, b) => a.y0 - b.y0)) {
+      const r = runs[runs.length - 1];
+      if (r && o.y0 - r.y1 <= 1) { r.y1 = Math.max(r.y1, o.y1); r.v = Math.max(r.v, o.v); } else runs.push({ ...o });
+    }
+    for (const r of runs) {
+      const mid = (r.y0 + r.y1) / 2, hh = Math.max(3.5, (r.y1 - r.y0) / 2);
+      const d = `M${xe.toFixed(1)},${(mid - hh).toFixed(1)}L${(xe + dir * 5).toFixed(1)},${mid.toFixed(1)}L${xe.toFixed(1)},${(mid + hh).toFixed(1)}Z`;
+      out.push(el('path', { d, fill: r.c, class: 'pa-over', 'pointer-events': 'none' }));
+      out.push(text(+(xe - dir * 1).toFixed(1), +(mid - hh - 4).toFixed(1), fmt(r.v), { fill: readable(r.c, theme), fontSize: ageSize - 1, fontWeight: 600, textAnchor: k === 0 ? 'start' : 'end', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round', class: 'pa-over', 'pointer-events': 'none' }));
+    }
+    return out.join('');
+  };
   layers.forEach((L, li) => {
     const { m } = L;
     const TT = tipper(L.s, m.data, locale);
@@ -386,11 +454,13 @@ function pyramidLayers(spec, theme) {
       parts.push(text(hx, area.y + 14, sd, { fill: readable(cmap.get(sd), theme), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
       parts.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, area.y + 14, pctTxt(sideTot(sd), m.total), { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
     });
+    const over = [[], []];
     for (const b of m.known) {
       if (!perYear && !rows.includes(b.label)) continue;
       const bd = band(b);
       sides.forEach((sd, k) => {
         const v = shown(m, b, sd);
+        if (v > dmax * (1 + 1e-9)) over[k].push({ y0: bd.by, y1: bd.by + bd.bh, v, c: cmap.get(sd) });
         const w = len(Math.min(v, dmax));
         const c = cmap.get(sd);
         const x = k === 0 ? cx0 - w : cx1;
@@ -399,6 +469,7 @@ function pyramidLayers(spec, theme) {
         const lines = [`${b.label} · ${sd}`, fmtRaw(r) + (pct ? '' : ` · ${pctTxt(r, m.total)}`)];
         if (perYear) lines.push(`${fmt(v)} ${unitTxt}`);
         if (b.open) lines.push(perYear ? T(`Open bracket: drawn from ${b.lo} to ${ageMax}`, `Tramo abierto: dibujado de ${b.lo} a ${ageMax} años`, locale) : T('Open bracket', 'Tramo abierto', locale));
+        if (v > dmax * (1 + 1e-9)) lines.push(T(`Off the scale: drawn up to ${fmt(dmax)}`, `Se sale de la escala: dibujada hasta ${fmt(dmax)}`, locale));
         const kids = [el('rect', { x: k === 0 ? area.x : cx1, y: +bd.y0.toFixed(2), width: halfW, height: +Math.max(1, bd.y1 - bd.y0).toFixed(2), fill: 'transparent' })];
         if (d) kids.push(el('path', { d, ...(b.open ? dashedAttrs(H, c) : { fill: c }) }));
         parts.push(g({ class: 'pa-m', 'data-tip': TT({ [m.ageF]: b.label, [m.sideF]: sd }, ...lines) }, kids));
@@ -409,6 +480,7 @@ function pyramidLayers(spec, theme) {
         parts.push(text(cx1 + w + 6, +((bd.y0 + bd.y1) / 2 + 4).toFixed(1), b.label, { fill: theme.muted, fontSize: ageSize - 1, fontStyle: 'italic', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' }));
       }
     }
+    over.forEach((o, k) => { if (o.length) parts.push(overMarks(o, k)); });
     if (m.unknown.length) {
       const lab = m.unknown.map((b) => b.label).join(', ');
       const vals = sides.map((sd) => { const r = m.unknown.reduce((a, b) => a + raw(m, b, sd), 0); return `${sd} ${fmtRaw(r)}`; }).join(' · ');
