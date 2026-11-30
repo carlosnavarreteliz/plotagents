@@ -75,7 +75,7 @@ The value axis always ends on the first round value at or above the largest bar,
 | Option | Meaning |
 |---|---|
 | `labels` | End labels (default on for every series that fits; colliding labels get leader lines). |
-| `annotations` | `[{ x: "2024-01", label: "New branch" }]`. |
+| `annotations` | `[{ x: "2024-01", label: "New branch" }]`; with `to`, a range: `{ x: 1879, to: 1884, label: "War of the Pacific" }` is shaded and its label is never truncated. |
 | `index` | Rebase each series to 100 at its first value. |
 | `ci`, `errorbar`, `estimator` | seaborn `lineplot`: mean and confidence band when there are several rows per x. |
 | `curve` | `"linear"` (default), `"smooth"` (monotone, never invents peaks), `"step"`. |
@@ -85,6 +85,14 @@ The value axis always ends on the first round value at or above the largest bar,
 | `stack` | Areas: `true` (default with series), `"percent"`, or `false` to overlap. |
 | `fill` | Single line: `false` removes the soft gradient. |
 | `xRange` | Visible range `[from, to]`; this is what the range slider sets (`slider: true`). |
+
+**Counts at irregular dates: no line between them.** Censuses, surveys every few years: nobody counted in between, and a line reads as interpolation. `connect: false` draws each value as a dot at its true x with nothing joining them; `mark: "column"` draws a column of fixed width (`barWidth`, px) from zero instead. `xTicks: "data"` puts a tick at each counted year. `spans: true` writes, under the axis, the average change per year of each span between two marks, with a bracket from mark to mark (`"change"` for the whole difference, or your own `[{ from, to, label }]`). A second figure at the same x (preliminary vs final) is a `dashed` series: a hatched column beside the firm one, or a hollow ring around its dot. End labels are off by default; the legend names series.
+
+```js
+plot({ type: 'line', data, x: 'year', y: 'population', series: 'figure', mark: 'column', xTicks: 'data',
+  spans: true, dashed: ['Preliminary'], dashedLabel: 'Preliminary',
+  annotations: [{ x: 1879, to: 1884, label: 'War of the Pacific' }] });
+```
 
 **Given intervals and tooltips without a runtime.** `band: { lower: 'lo', upper: 'hi', label: '80% interval' }` draws an interval that comes already computed (a model's projection, a published range) as is, with no estimator, and names it in the legend; it combines with `dashedFrom`. `crosshair: false` (implied by `tooltip`) writes one column per x with its own `data-tip` instead of the browser crosshair, for pages that bring their own tooltip layer.
 

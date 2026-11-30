@@ -114,7 +114,10 @@ export interface RefLine {
   /** dotplot: dash the line: true (3 3) or an SVG dash pattern ("4 2"). */
   dash?: boolean | string;
 }
-export interface Annotation { x: string | number | Date; label?: string }
+/** An event at `x`, or with `to` a range from `x` to `to` (shaded, its label at the start, never truncated). */
+export interface Annotation { x: string | number | Date; to?: string | number | Date; label?: string; color?: string }
+/** line `spans`: a label for the span between two marks (a span average, not a value at any year). "\n" breaks lines. */
+export interface Span { from: string | number; to: string | number; label: string }
 
 export interface Theme {
   name: string;
@@ -354,6 +357,14 @@ export interface Spec {
   annotations?: Annotation[];
   index?: boolean;
   curve?: 'linear' | 'smooth' | 'step';
+  /** line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses). No end labels by default; a `dashed` series is hollow. */
+  connect?: boolean;
+  /** line with `connect: false`: a dot (default) or a column of fixed width from zero ("column" implies `connect: false`; no log scale). Series that share an x stand side by side around it. */
+  mark?: 'dot' | 'column';
+  /** line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch. */
+  barWidth?: number;
+  /** line: a label per span between consecutive marks, under the x axis with a bracket from mark to mark. true / "rate": average change per x unit ("a year" on years and dates); "change": the whole difference; or your own spans. Computed on the first non-dashed series in focus. */
+  spans?: boolean | 'rate' | 'change' | Span[];
   zero?: boolean;
   /** box: overlay observations. line: markers on every point, or only on the series named (list or { series: true }). */
   points?: boolean | string[] | Record<string, boolean>;
@@ -689,8 +700,8 @@ export interface Spec {
   /** Group consecutive categories along the axis (bar: either names the category groups). Nothing is reordered. */
   xGroup?: string;
   yGroup?: string;
-  /** Label every Nth category (still thinned further on collision). */
-  xTicks?: { every?: number };
+  /** heatmap/bar/strip: every Nth category. line: "data" puts a tick at every x that holds a value. */
+  xTicks?: { every?: number } | 'data';
   yTicks?: { every?: number };
   facetOrder?: string[];
   /** gantt */

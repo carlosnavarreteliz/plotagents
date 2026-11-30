@@ -75,7 +75,7 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | Opción | Significado |
 |---|---|
 | `labels` | Etiquetas al final (activadas por defecto para cada serie que cabe; las etiquetas que chocan reciben líneas guía). |
-| `annotations` | `[{ x: "2024-01", label: "New branch" }]`. |
+| `annotations` | `[{ x: "2024-01", label: "New branch" }]`; con `to`, un tramo: `{ x: 1879, to: 1884, label: "Guerra del Pacífico" }` va sombreado y su rótulo nunca se trunca. |
 | `index` | Lleva cada serie a base 100 en su primer valor. |
 | `ci`, `errorbar`, `estimator` | `lineplot` de seaborn: media y banda de confianza cuando hay varias filas por x. |
 | `curve` | `"linear"` (por defecto), `"smooth"` (monótona, nunca inventa picos), `"step"`. |
@@ -85,6 +85,14 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | `stack` | Áreas: `true` (por defecto con series), `"percent"` o `false` para superponerlas. |
 | `fill` | Línea única: `false` quita el degradado suave. |
 | `xRange` | Rango visible `[from, to]`; es lo que fija el deslizador de rango (`slider: true`). |
+
+**Conteos en fechas irregulares: nada los une.** Censos, encuestas cada tantos años: entre ellos nadie contó, y una línea se lee como interpolación. `connect: false` dibuja cada valor como un punto en su x verdadero, sin nada que los una; `mark: "column"` dibuja en cambio una columna de ancho fijo (`barWidth`, px) desde cero. `xTicks: "data"` pone una marca en cada año contado. `spans: true` escribe bajo el eje el cambio promedio por año de cada tramo entre dos marcas, con un corchete de marca a marca (`"change"` para la diferencia entera, o tus propios `[{ from, to, label }]`). Una segunda cifra en el mismo x (preliminar y definitiva) es una serie `dashed`: una columna rayada junto a la firme, o un anillo hueco alrededor de su punto. Sin rótulos al final por omisión; la leyenda nombra las series.
+
+```js
+plot({ type: 'line', data, x: 'año', y: 'población', series: 'cifra', mark: 'column', xTicks: 'data',
+  spans: true, dashed: ['Preliminar'], dashedLabel: 'Preliminar',
+  annotations: [{ x: 1879, to: 1884, label: 'Guerra del Pacífico' }] });
+```
 
 **Intervalos dados y tooltips sin runtime.** `band: { lower: 'lo', upper: 'hi', label: 'Intervalo 80 %' }` dibuja tal cual un intervalo que ya viene calculado (la proyección de un modelo, un rango publicado), sin estimador, y lo nombra en la leyenda; se combina con `dashedFrom`. `crosshair: false` (implícito con `tooltip`) escribe una columna por x con su propio `data-tip` en vez del crosshair del navegador, para páginas que traen su propia capa de tooltips.
 

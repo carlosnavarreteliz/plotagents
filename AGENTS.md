@@ -24,6 +24,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Count rows per category | `countplot` | `x` |
 | Mean per category with a CI | `barplot` or `point` | `x`, `y`, `hue?` |
 | Change over time | `line` | `x` date (`"2024-03"`) or year, `y`, `series?`; `ci: true` with several observations per x |
+| Counts at irregular dates (censuses) | `line` + `connect: false` | dots, or `mark: "column"` (+ `barWidth`), at their true x with no line between; `xTicks: "data"`, `spans: true` (average change per year of each span) |
 | A project plan or schedule | `gantt` | `task`, `start`, `end` (or `duration`), `group?`, `progress?`, `dependsOn?`, `today?`, `collapsed?` |
 | Volume over time | `area` | like `line`; stacks with `series` |
 | The shape of a series in a table cell | `spark` | `x`, `y`, `width`/`height` any size (e.g. 108×26), `fill?`, `series?` |

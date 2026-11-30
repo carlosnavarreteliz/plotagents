@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { plot, safePlot } from '../src/index.js';
+
+// Censos irregulares: nadie contó entre ellos, así que nada los une.
+const census = [[1854, 1439120], [1865, 1819223], [1875, 2075971], [1895, 2695625], [1907, 3231022], [1920, 3731573], [1930, 4287445], [1940, 5023539]]
+  .map(([year, pop]) => ({ year, pop, figure: 'Final' }));
+const withPrelim = [...census, { year: 1895, pop: 2712145, figure: 'Preliminary' }];
+const base = { type: 'line', data: census, x: 'year', y: 'pop', locale: 'en', width: 720, height: 360 };
+
+// barPath (rounded top): M x0,base V… Q… H x1−r Q x1,… — the second Q starts at the right edge.
+const cols = (svg) => [...svg.matchAll(/<path d="M([\d.]+),[\d.]+V[\d.]+Q[^H"]*H[\d.]+Q([\d.]+),[^"]*"[^>]*fill="(?!none)/g)].map((m) => ({ x0: +m[1], x1: +m[2] }));
+const dots = (svg) => [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => ({ x: +m[1], y: +m[2], r: +m[3] }));
+
+test('connect: false draws one dot per value and no line between them', () => {
+  const svg = plot({ ...base, connect: false });
+  const g = svg.match(/<g class="pa-m"[^>]*>([\s\S]*?)<\/g>/)[1];
+  assert.ok(!/<path[^>]*fill="none"/.test(g), 'no connecting path');
+  assert.equal((g.match(/<circle /g) || []).length, 8);
+  assert.match(svg, /Dots at their dates, not connected/);
+});
+
+test('dots sit at their true x: spacing follows the years, not the order', () => {
+  const xs = dots(plot({ ...base, connect: false })).slice(0, 8).map((d) => d.x);
+  const per = (i, j) => (xs[j] - xs[i]) / (census[j].year - census[i].year);
+  // 1875→1895 (20 years) is twice as wide as 1865→1875 (10 years).
+  assert.ok(Math.abs(per(1, 2) - per(2, 3)) < 0.05, `${per(1, 2)} vs ${per(2, 3)}`);
+});
+
+test('mark: "column" draws fixed-width columns from zero at their x', () => {
+  const svg = plot({ ...base, mark: 'column', barWidth: 12 });
+  const c = cols(svg);
+  assert.equal(c.length, 8);
+  for (const k of c) assert.ok(Math.abs(k.x1 - k.x0 - 12) < 0.05, `width ${k.x1 - k.x0}`);
+  const mid = c.map((k) => (k.x0 + k.x1) / 2);
+  assert.ok(Math.abs((mid[3] - mid[2]) / 20 - (mid[2] - mid[1]) / 10) < 0.05);
+  assert.match(svg, /Columns at their dates/);
+  // The first and last column stay inside the SVG.
+  assert.ok(c[0].x0 > 0 && c[7].x1 < 720);
+});
+
+test('columns narrow only when neighbours would touch', () => {
+  const c = cols(plot({ ...base, mark: 'column', barWidth: 60, width: 358 }));
+  const mid = c.map((k) => (k.x0 + k.x1) / 2);
+  for (let i = 1; i < c.length; i++) assert.ok(c[i].x0 > c[i - 1].x1, 'no overlap');
+  assert.ok(c[0].x1 - c[0].x0 < 60);
+  assert.ok(mid[1] > mid[0]);
+});
+
+test('a dashed second figure at the same x: hatched column beside, hollow ring around', () => {
+  const spec = { ...base, data: withPrelim, series: 'figure', dashed: ['Preliminary'], dashedLabel: 'Preliminary' };
+  const c = plot({ ...spec, mark: 'column' });
+  assert.equal((c.match(/data-dashed="1"/g) || []).length >= 1, true);
+  assert.match(c, /fill="url\(#[^"]+-h0\)"/);
+  const d = plot({ ...spec, connect: false });
+  const ring = dots(d).find((q) => /fill="none"/.test(d.slice(d.indexOf(`cx="${q.x}" cy="${q.y}" r="${q.r}"`), d.indexOf(`cx="${q.x}" cy="${q.y}" r="${q.r}"`) + 120)));
+  assert.ok(ring, 'the preliminary dot is an unfilled ring');
+  assert.match(d, /Preliminary/);
+});
+
+test('spans: true writes the average change per year between consecutive counts', () => {
+  const svg = plot({ ...base, connect: false, spans: true });
+  assert.equal((svg.match(/class="pa-span"/g) || []).length, 7);
+  // (1819223 − 1439120) / 11 = 34555
+  assert.match(svg, /data-tip="1854–1865\n\+34,555 a year"/);
+  const ch = plot({ ...base, connect: false, spans: 'change' });
+  assert.match(ch, /data-tip="1854–1865\n\+380,103"/);
+  const own = plot({ ...base, connect: false, spans: [{ from: 1875, to: 1895, label: 'War in between' }] });
+  assert.equal((own.match(/class="pa-span"/g) || []).length, 1);
+  assert.match(own, />War in between</);
+});
+
+test('spans grow the SVG when it has no fixed height, and wrap or stack on a phone', () => {
+  const free = { ...base, height: undefined };
+  const h = (svg) => +svg.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/)[1];
+  assert.ok(h(plot({ ...free, connect: false, spans: true })) > h(plot({ ...free, connect: false })));
+  const phone = plot({ ...free, connect: false, spans: true, width: 358 });
+  assert.ok(/<line [^>]*stroke-width="0.75"/.test(phone) || />a year</.test(phone), 'stacked rows or wrapped lines');
+});
+
+test('xTicks: "data" labels every census year; annotations take a range', () => {
+  const svg = plot({ ...base, connect: false, xTicks: 'data', annotations: [{ x: 1879, to: 1884, label: 'War of the Pacific' }] });
+  for (const y of [1854, 1865, 1875, 1895, 1907, 1920, 1930, 1940]) assert.match(svg, new RegExp(`>${y}<`));
+  assert.match(svg, /<rect class="pa-xband"/);
+  assert.match(svg, />War of the Pacific</);
+});
+
+test('loose marks validate, and connected lines are unchanged', () => {
+  const r = safePlot({ ...base, data: withPrelim, series: 'figure', mark: 'column', spans: true, xTicks: 'data', dashed: ['Preliminary'], annotations: [{ x: 1879, to: 1884, label: 'War' }] });
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  assert.deepEqual(r.warnings.filter((w) => /Unknown option/.test(w.message)), []);
+  assert.ok(/fill="none"/.test(plot(base)));
+});
