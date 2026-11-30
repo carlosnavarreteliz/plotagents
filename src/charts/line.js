@@ -5,7 +5,7 @@
 import { tipper } from '../tooltip.js';
 import { el, g, text, tip, barPath } from '../svg.js';
 import { measure, truncate } from '../text.js';
-import { makeFormat, formatDate, parseDate } from '../format.js';
+import { makeFormat, formatDate, parseDate, formatNumber } from '../format.js';
 import { niceDomain, linear, log, logDomain, timeTicks, dateUnit, niceStep, intStep, halfUnit } from '../scale.js';
 import { colorMap, readable } from '../theme.js';
 import { ensureData, inferXY, requireField, melt, uniq, aggregate, num, fieldKind, xValue, humanize, PlotError } from '../data.js';
@@ -296,17 +296,21 @@ export function line(spec, theme, variant = 'line') {
       }
       const w = Math.max(...lines.map((t) => measure(t, spanSize)));
       const lx = Math.max(area.x, Math.min((a + b) / 2 - w / 2, area.x + area.w - w));
+      // La primera fila libre (en un teléfono, con dos filas, se alternan);
+      // si ninguna lo está, el texto no se escribe: quedan el corchete y su tooltip.
       let row = ends.findIndex((e) => lx >= e + 8);
-      if (row < 0) row = ends.length < maxRows ? ends.length : ends.indexOf(Math.min(...ends));
+      if (row < 0 && ends.length < maxRows) row = ends.length;
+      if (row < 0) return { ...sp, a, b, lines, w, lx, row: -1 };
       ends[row] = Math.max(ends[row] ?? -Infinity, lx + w);
       return { ...sp, a, b, lines, w, lx, row };
     });
   };
   let spanRows = 0, spanRowH = 0, stripH = 0;
+  const spanCap = area.w < 420 ? 2 : 3;
   if (spanList.length) {
     const approx = (xLog ? log : linear)(x0, x1, area.x + leftM + inset, area.x + leftM + innerW0 - inset);
-    const est = layoutSpans(approx);
-    spanRows = Math.max(...est.map((e) => e.row)) + 1;
+    const est = layoutSpans(approx, spanCap);
+    spanRows = Math.max(1, ...est.map((e) => e.row + 1));
     spanRowH = Math.max(...est.map((e) => e.lines.length)) * spanLH + 3;
     stripH = 12 + spanRows * spanRowH;
     // Sin alto fijo, el SVG crece lo que pide la franja: el trazado no se achica.
@@ -358,6 +362,8 @@ export function line(spec, theme, variant = 'line') {
   // Formateadores creados una vez (no por punto).
   const xNumFmt = m.kind === 'number' ? makeFormat(spec.xFormat, locale, xsAll) : null;
   const xFmt = (xv) => {
+    // `xFormat: "year"` en fechas: sólo el año (censos con fecha exacta, rotulados por su año).
+    if (m.kind === 'date' && (spec.xFormat === 'year' || spec.xFormat?.type === 'year')) return String(new Date(xv).getUTCFullYear());
     if (m.kind === 'date') return formatDate(xv, du, locale);
     if (m.kind === 'category') return m.cats[xv];
     if (m.kind === 'year') return String(xv);
@@ -400,6 +406,7 @@ export function line(spec, theme, variant = 'line') {
     for (const sp of layoutSpans(xS, spanRows)) {
       const top = sy + 7 + sp.row * spanRowH;
       const parts = [el('path', { d: `M${sp.a.toFixed(1)},${sy}V${sy + 4}H${sp.b.toFixed(1)}V${sy}`, fill: 'none', stroke: theme.muted, strokeWidth: 1 })];
+      if (sp.row < 0) { body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts)); continue; }
       if (sp.row) { const lxm = Math.max(sp.lx + 2, Math.min((sp.a + sp.b) / 2, sp.lx + sp.w - 2)); parts.push(el('line', { x1: +lxm.toFixed(1), x2: +lxm.toFixed(1), y1: sy + 4, y2: top - 1, stroke: theme.muted, strokeWidth: 0.75, opacity: 0.7 })); }
       sp.lines.forEach((t, i) => parts.push(text(+sp.lx.toFixed(1), +(top + spanSize * 0.8 * ctx.textScale + i * spanLH).toFixed(1), t, { fill: theme.lede, fontSize: spanSize })));
       body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts));
@@ -744,13 +751,20 @@ function spansOf(spec, m, focus, dashedSeries, locale) {
   const base = m.lines.find((l) => focus(l.key) && !dashedSeries(l.key)) || m.lines[0];
   const pts = base.points.filter((p) => Number.isFinite(p.y));
   const change = sp === 'change';
+  const growth = sp === 'growth';
   const en = String(locale).startsWith('en');
   const perYear = m.kind === 'year' || m.kind === 'date';
   const vals = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     const dx = m.kind === 'date' ? (b.x - a.x) / 31557600000 : b.x - a.x;
-    vals.push(change ? b.y - a.y : (b.y - a.y) / dx);
+    // Crecimiento: la tasa media anual compuesta, (b / a)^(1 / años) − 1; sin
+    // sentido si un extremo no es positivo (ese tramo queda sin rótulo).
+    vals.push(change ? b.y - a.y : growth ? (a.y > 0 && b.y > 0 && dx > 0 ? Math.pow(b.y / a.y, 1 / dx) - 1 : NaN) : (b.y - a.y) / dx);
+  }
+  if (growth) {
+    const unitG = perYear ? (en ? ' a year' : ' al año') : '';
+    return vals.map((v, i) => ({ from: pts[i].x, to: pts[i + 1].x, label: Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + formatNumber(Math.abs(v) * 100, 1, locale) + (en ? '%' : '\u00a0%') + unitG : '' })).filter((s) => s.label);
   }
   const big = vals.some((v) => Math.abs(v) >= 100);
   const f = makeFormat(spec.format ?? (big ? 'integer' : 'number'), locale, vals);

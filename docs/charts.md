@@ -86,7 +86,7 @@ The value axis always ends on the first round value at or above the largest bar,
 | `fill` | Single line: `false` removes the soft gradient. |
 | `xRange` | Visible range `[from, to]`; this is what the range slider sets (`slider: true`). |
 
-**Counts at irregular dates: no line between them.** Censuses, surveys every few years: nobody counted in between, and a line reads as interpolation. `connect: false` draws each value as a dot at its true x with nothing joining them; `mark: "column"` draws a column of fixed width (`barWidth`, px) from zero instead. `xTicks: "data"` puts a tick at each counted year. `spans: true` writes, under the axis, the average change per year of each span between two marks, with a bracket from mark to mark (`"change"` for the whole difference, or your own `[{ from, to, label }]`). A second figure at the same x (preliminary vs final) is a `dashed` series: a hatched column beside the firm one, or a hollow ring around its dot. End labels are off by default; the legend names series.
+**Counts at irregular dates: no line between them.** Censuses, surveys every few years: nobody counted in between, and a line reads as interpolation. `connect: false` draws each value as a dot at its true x with nothing joining them; `mark: "column"` draws a column of fixed width (`barWidth`, px) from zero instead. `xTicks: "data"` puts a tick at each counted year. `spans: true` writes, under the axis, the average change per year of each span between two marks, with a bracket from mark to mark (`"change"` for the whole difference, `"growth"` for the compound average annual growth rate, "+1,8 % al año", or your own `[{ from, to, label }]`). For growth between censuses, give exact dates as x (`"1895-11-28"`) so the years between them are exact, and `xFormat: "year"` to label them by year. Span labels wrap to two lines and take the first free row: at most 2 rows on a phone and 3 otherwise. A label that still does not fit keeps its bracket and tooltip but no text. A second figure at the same x (preliminary vs final) is a `dashed` series: a hatched column beside the firm one, or a hollow ring around its dot. End labels are off by default; the legend names series.
 
 ```js
 plot({ type: 'line', data, x: 'year', y: 'population', series: 'figure', mark: 'column', xTicks: 'data',
@@ -343,6 +343,17 @@ Areas are exact: there are no header bands taking space from a group. Categories
 ### `pyramid` (`populationpyramid`)
 
 Age groups (`age` or `y`), two sides (`sex`, `series` or `hue`) and a value. Back-to-back bars with the ages in the center column; `percent: true` for shares of the population; `compareData`, or `time` + `compare`, draws an earlier year as a stepped outline.
+
+**Census by census, with irregular brackets.** Old censuses group ages differently (quinquennial, decennial, 0-6 and 7-14…). `perYear: true` turns the age axis into years: each bar is as tall as its bracket is wide and as long as its value divided by the years it covers (people per year of age, or with `percent` the share of the population per year of age), so brackets of different widths compare and another census overlays as an outline. Brackets are read from the labels (`"0-4"`, `"0 a 4"`, `"80 y más"`, `"80+"`, `"menos de 1"`, a single age) or from `ageFrom` / `ageTo` fields (inclusive; empty `ageTo` = open). An open bracket is hatched up to `ageMax` (default 100) and named; an unknown-age row (`"Ignorada"`, `"sin dato"`, `"unknown"`, or your own `ageUnknown`) is written apart under the pyramid, never spread over the brackets. A label it cannot read stops with an error rather than being dropped.
+
+`views: [{ id, label, data, compareData? }, …]` puts several pyramids in one SVG with one frame and one value scale. Each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group. A spec-level `compareData` outline (say, the latest census) is drawn once, on top of every view; a `compareData` inside a view shows only in that view. Switching works as with maps: `data-view` on the root (`plotagents/views`), or `viewSelector` with a radio and no script. Each mark carries its own `data-tip`, and only the visible view can be hovered. Views cannot change the frame (`width`, `height`, `perYear`, `percent`, `xDomain`, `ageMax`, `sides`, `colors`, `format`…). Without `perYear`, every view must have the same brackets. In a `facet`, pyramids share their value scale (and with `perYear`, their age axis).
+
+```js
+plot({ type: 'pyramid', age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true,
+  compareData: rows2024, compareLabel: 'Censo 2024',
+  views: [{ id: 'c1895', label: '1895', data: rows1895 }, { id: 'c1930', label: '1930', data: rows1930 }, { id: 'c2024', label: '2024', data: rows2024 }],
+  viewSelector: '#piramide:has(input[value={id}]:checked)' });
+```
 
 ### `donut` · `pie`
 

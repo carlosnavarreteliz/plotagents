@@ -113,3 +113,28 @@ test('dashed loose marks render through plotWithVars (var() colours, two skins)'
   // The same holds for bars, which share the hatch.
   assert.doesNotThrow(() => plot({ type: 'bar', data: [{ c: 'a', v: 1 }, { c: 'b', v: 2 }], x: 'c', y: 'v', dashed: ['b'], skins: skins.map(({ colors, ...s }) => s) }));
 });
+
+test('spans: "growth" writes the compound annual rate between exact dates', () => {
+  const data = [{ d: '1895-11-28', p: 2695625 }, { d: '1907-11-28', p: 3231022 }, { d: '1920-12-15', p: 3731573 }];
+  const svg = plot({ type: 'line', data, x: 'd', y: 'p', mark: 'column', spans: 'growth', xFormat: 'year', xTicks: 'data', locale: 'es', width: 720 });
+  // (3231022 / 2695625)^(1 / 12.0) − 1 = 1.52 %
+  const years = (Date.UTC(1907, 10, 28) - Date.UTC(1895, 10, 28)) / 31557600000;
+  const r = (Math.pow(3231022 / 2695625, 1 / years) - 1) * 100;
+  assert.equal(r.toFixed(1), '1.5');
+  assert.match(svg, /data-tip="1895–1907\n\+1,5 % al año"/);
+  assert.match(svg, />1895</);
+  const en = plot({ type: 'line', data, x: 'd', y: 'p', connect: false, spans: 'growth', locale: 'en' });
+  assert.match(en, /\+1\.5% a year/);
+});
+
+test('spans on a phone: at most two rows; a label that fits nowhere keeps bracket and tooltip', () => {
+  const data = Array.from({ length: 16 }, (_, i) => ({ y: 1865 + i * 10, p: 1e6 * (1 + i * 0.3) }));
+  const svg = plot({ type: 'line', data, x: 'y', y: 'p', mark: 'column', spans: 'growth', width: 358 });
+  const spans = [...svg.matchAll(/<g class="pa-span"[^>]*>([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+  assert.equal(spans.length, 15);
+  const rowsY = new Set(spans.flatMap((s) => [...s.matchAll(/<text x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])));
+  // Two rows of (up to) two lines each: at most four distinct baselines.
+  assert.ok(rowsY.size <= 4, `${rowsY.size} baselines`);
+  // Every span keeps its bracket.
+  for (const s of spans) assert.match(s, /<path d="M/);
+});

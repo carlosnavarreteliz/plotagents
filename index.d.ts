@@ -202,6 +202,21 @@ export interface PathsGeo {
   names?: Record<string, string | string[]>;
 }
 
+/** One pyramid of a multi-view pyramid (e.g. one census): its own rows on the shared frame and value scale. */
+export interface PyramidView {
+  /** Goes in data-view: lowercase letters, digits, "-" or "_" (default: the index). */
+  id?: string;
+  label?: string;
+  data?: Row[];
+  /** An outline shown only in this view (the spec-level one stays on top of every view). */
+  compareData?: Row[];
+  ageUnknown?: string | string[];
+  tooltip?: Spec['tooltip'];
+  age?: string;
+  sex?: string;
+  value?: string;
+}
+
 /** One reading of a multi-view choropleth: a patch of the spec over the same shapes. */
 export interface MapView {
   /** Goes in data-view / data-vtip-<id>: lowercase letters, digits, "-" or "_" (default: the index). */
@@ -332,7 +347,7 @@ export interface Spec {
   to?: string;
   items?: KpiItem[];
   format?: Format;
-  /** x values when x is a measure (scatter, regplot, hist). dendrogram (horizontal): the height-axis ticks, like `tickFormat`. */
+  /** x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year. dendrogram (horizontal): the height-axis ticks, like `tickFormat`. */
   xFormat?: Format;
   /** dendrogram: format of the height-axis ticks, apart from `format` (tooltips). Default: `format`. */
   tickFormat?: Format;
@@ -363,8 +378,8 @@ export interface Spec {
   mark?: 'dot' | 'column';
   /** line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch. */
   barWidth?: number;
-  /** line: a label per span between consecutive marks, under the x axis with a bracket from mark to mark. true / "rate": average change per x unit ("a year" on years and dates); "change": the whole difference; or your own spans. Computed on the first non-dashed series in focus. */
-  spans?: boolean | 'rate' | 'change' | Span[];
+  /** line: a label per span between consecutive marks, under the x axis with a bracket from mark to mark. true / "rate": average change per x unit ("a year" on years and dates); "change": the whole difference; "growth": compound average annual growth, (b / a)^(1 / years) − 1, "+1,8 % al año" (exact dates as x); or your own spans. At most 2 rows of labels on a phone, 3 otherwise; one that fits nowhere keeps its bracket and tooltip. Computed on the first non-dashed series in focus. */
+  spans?: boolean | 'rate' | 'change' | 'growth' | Span[];
   zero?: boolean;
   /** box: overlay observations. line: markers on every point, or only on the series named (list or { series: true }). */
   points?: boolean | string[] | Record<string, boolean>;
@@ -543,10 +558,14 @@ export interface Spec {
   borderColor?: string;
   borderWidth?: number;
   pointRadius?: number;
-  /** choropleth: several readings of one geometry in one SVG; switch with `data-view` on the root (plotagents/views) or `viewSelector`. */
-  views?: MapView[];
   /**
-   * choropleth with `views`: CSS-only switching from outside the SVG. The selector of an ANCESTOR of the <svg> under which a view shows,
+   * choropleth: several readings of one geometry in one SVG. pyramid: several pyramids (one per census) on one frame and value scale,
+   * each in its own `.pv<i>` group; the spec-level `compareData` outline stays on top. Switch with `data-view` on the root
+   * (plotagents/views) or `viewSelector`.
+   */
+  views?: MapView[] | PyramidView[];
+  /**
+   * choropleth or pyramid with `views`: CSS-only switching from outside the SVG. The selector of an ANCESTOR of the <svg> under which a view shows,
    * with "{id}" (e.g. "#block:has(input[value={id}]:checked)"), or a function (id, index) => selector. The rules then follow it instead
    * of `data-view`; the first view shows when none matches. Tooltips (attributes) still need setView/bindViews to swap.
    */
@@ -606,6 +625,17 @@ export interface Spec {
   /** pyramid */
   age?: string;
   sex?: string;
+  /** pyramid: age axis in years; each bar as tall as its bracket and as long as its value per year of age (with `percent`, % of the population per year of age). Irregular brackets and other censuses then compare. */
+  perYear?: boolean;
+  /** pyramid with `perYear`: top of the age axis (default 100 or the highest bracket end); an open bracket is drawn hatched up to it. */
+  ageMax?: number;
+  /** pyramid: fields with each bracket's first and last age (inclusive; empty `ageTo` = open), instead of reading the labels. */
+  ageFrom?: string;
+  ageTo?: string;
+  /** pyramid: labels that mean unknown age, besides the recognized ones ("ignorada", "sin dato", "unknown"…); written apart, never spread. */
+  ageUnknown?: string | string[];
+  /** pyramid: legend name of the `compareData` outline. */
+  compareLabel?: string;
   percent?: boolean;
   /** pointmap: tile basemap with lat/lon dots. */
   lat?: string;

@@ -86,7 +86,7 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | `fill` | Línea única: `false` quita el degradado suave. |
 | `xRange` | Rango visible `[from, to]`; es lo que fija el deslizador de rango (`slider: true`). |
 
-**Conteos en fechas irregulares: nada los une.** Censos, encuestas cada tantos años: entre ellos nadie contó, y una línea se lee como interpolación. `connect: false` dibuja cada valor como un punto en su x verdadero, sin nada que los una; `mark: "column"` dibuja en cambio una columna de ancho fijo (`barWidth`, px) desde cero. `xTicks: "data"` pone una marca en cada año contado. `spans: true` escribe bajo el eje el cambio promedio por año de cada tramo entre dos marcas, con un corchete de marca a marca (`"change"` para la diferencia entera, o tus propios `[{ from, to, label }]`). Una segunda cifra en el mismo x (preliminar y definitiva) es una serie `dashed`: una columna rayada junto a la firme, o un anillo hueco alrededor de su punto. Sin rótulos al final por omisión; la leyenda nombra las series.
+**Conteos en fechas irregulares: nada los une.** Censos, encuestas cada tantos años: entre ellos nadie contó, y una línea se lee como interpolación. `connect: false` dibuja cada valor como un punto en su x verdadero, sin nada que los una; `mark: "column"` dibuja en cambio una columna de ancho fijo (`barWidth`, px) desde cero. `xTicks: "data"` pone una marca en cada año contado. `spans: true` escribe bajo el eje el cambio promedio por año de cada tramo entre dos marcas, con un corchete de marca a marca (`"change"` para la diferencia entera, `"growth"` para la tasa media anual compuesta, «+1,8 % al año», o tus propios `[{ from, to, label }]`). Para el crecimiento entre censos, da fechas exactas en x (`"1895-11-28"`), así los años entre ellos son exactos, y `xFormat: "year"` para rotularlos por su año. Los rótulos de tramo pasan a dos líneas y toman la primera fila libre: a lo más 2 filas en un teléfono y 3 en los demás casos. Uno que aun así no cabe conserva su corchete y su tooltip, pero no su texto. Una segunda cifra en el mismo x (preliminar y definitiva) es una serie `dashed`: una columna rayada junto a la firme, o un anillo hueco alrededor de su punto. Sin rótulos al final por omisión; la leyenda nombra las series.
 
 ```js
 plot({ type: 'line', data, x: 'año', y: 'población', series: 'cifra', mark: 'column', xTicks: 'data',
@@ -343,6 +343,17 @@ Las áreas son exactas: no hay franjas de encabezado que le quiten espacio a un 
 ### `pyramid` (`populationpyramid`)
 
 Grupos de edad (`age` o `y`), dos lados (`sex`, `series` o `hue`) y un valor. Barras enfrentadas con las edades en la columna central; `percent: true` para proporciones de la población; `compareData`, o `time` + `compare`, dibuja un año anterior como un contorno escalonado.
+
+**Censo a censo, con tramos irregulares.** Los censos antiguos agrupan la edad de otro modo (quinquenios, decenios, 0-6 y 7-14…). `perYear: true` pasa el eje de edad a años: cada barra mide de alto lo que cubre su tramo y de largo su valor dividido por esos años (personas por año de edad, o con `percent` el porcentaje de la población por año de edad); así tramos de distinto ancho se comparan y otro censo se superpone como contorno. Los tramos se leen del rótulo (`"0-4"`, `"0 a 4"`, `"80 y más"`, `"80+"`, `"menos de 1"`, una edad sola) o de los campos `ageFrom` / `ageTo` (inclusivo; `ageTo` vacío = abierto). Un tramo abierto va rayado hasta `ageMax` (100 por omisión) y se rotula; una fila de edad ignorada (`"Ignorada"`, `"sin dato"`, `"unknown"` o tu propio `ageUnknown`) se escribe aparte bajo la pirámide, nunca repartida entre los tramos. Un rótulo que no se entiende detiene el dibujo con un error; no se descarta.
+
+`views: [{ id, label, data, compareData? }, …]` pone varias pirámides en un SVG con un mismo marco y una misma escala. Cada vista dibuja sus barras, la participación de cada lado y la nota de edad ignorada en su grupo `.pv<i>`. El contorno de `compareData` en el spec (por ejemplo, el último censo) va una sola vez, encima de todas las vistas; un `compareData` dentro de una vista se ve sólo en ella. Se cambia como en los mapas: `data-view` en la raíz (`plotagents/views`), o `viewSelector` con un radio y sin script. Cada marca lleva su propio `data-tip`, y sólo la vista visible recibe el hover. Las vistas no cambian el marco (`width`, `height`, `perYear`, `percent`, `xDomain`, `ageMax`, `sides`, `colors`, `format`…). Sin `perYear`, todas las vistas deben traer los mismos tramos. En un `facet`, las pirámides comparten la escala del valor (y con `perYear`, el eje de edad).
+
+```js
+plot({ type: 'pyramid', age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true,
+  compareData: filas2024, compareLabel: 'Censo 2024',
+  views: [{ id: 'c1895', label: '1895', data: filas1895 }, { id: 'c1930', label: '1930', data: filas1930 }, { id: 'c2024', label: '2024', data: filas2024 }],
+  viewSelector: '#piramide:has(input[value={id}]:checked)' });
+```
 
 ### `donut` · `pie`
 

@@ -24,7 +24,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Count rows per category | `countplot` | `x` |
 | Mean per category with a CI | `barplot` or `point` | `x`, `y`, `hue?` |
 | Change over time | `line` | `x` date (`"2024-03"`) or year, `y`, `series?`; `ci: true` with several observations per x |
-| Counts at irregular dates (censuses) | `line` + `connect: false` | dots, or `mark: "column"` (+ `barWidth`), at their true x with no line between; `xTicks: "data"`, `spans: true` (average change per year of each span) |
+| Counts at irregular dates (censuses) | `line` + `connect: false` | dots, or `mark: "column"` (+ `barWidth`), at their true x with no line between; `xTicks: "data"`, `spans: true` (average change per year of each span) or `"growth"` (compound annual rate; exact dates + `xFormat: "year"`) |
 | A project plan or schedule | `gantt` | `task`, `start`, `end` (or `duration`), `group?`, `progress?`, `dependsOn?`, `today?`, `collapsed?` |
 | Volume over time | `area` | like `line`; stacks with `series` |
 | The shape of a series in a table cell | `spark` | `x`, `y`, `width`/`height` any size (e.g. 108×26), `fill?`, `series?` |
@@ -50,6 +50,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Who is connected to whom | `network` | edges `from`, `to`, `value?`; `nodes?` with `group`; `layout?` |
 | Exchanges between a few groups | `chord` | `from`, `to`, `value` |
 | Age structure | `pyramid` | `age`, `sex`, `value` |
+| Age structure census by census | `pyramid` + `views` + `perYear: true` | one view per census (`{ id, label, data }`), irregular brackets per year of age, `compareData` outline on top, `viewSelector` for CSS-only switching |
 | A process with decisions | `flowchart` | `nodes` (`type`, `lane`), `edges` (`label`) |
 | Flows between stages | `sankey` | `from`, `to`, `value` |
 | One or more numbers | `kpi` | `items: [{ label, value, delta, period, trend, target, good }]` |
