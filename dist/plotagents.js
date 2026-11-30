@@ -2797,6 +2797,19 @@ function bar(spec, theme) {
   const SG = Number.isFinite(+spec.stackGap) && spec.stackGap !== null && spec.stackGap !== '' && +spec.stackGap >= 0 ? +spec.stackGap : 2;
   const k = seriesKeys.length;
 
+  const B = !stack && spec.baseline !== undefined && spec.baseline !== null && spec.baseline !== '' && Number.isFinite(+spec.baseline) && +spec.baseline !== 0 ? +spec.baseline : null;
+  if (B !== null) {
+    for (const c of cats) values.set(c, values.get(c).map((v, i) => (m.isMissing(c, i) ? 0 : v - B)));
+    for (const [c, e] of m.errs) m.errs.set(c, e.map((r) => (r ? [r[0] - B, r[1] - B] : r)));
+  }
+  const unshift = (f) => {
+    if (B === null) return f;
+    const out = (v) => f(v + B);
+    out.type = f.type;
+    out.tick = (step, ticks) => { const t = f.tick(step, Array.isArray(ticks) ? ticks.map((x) => x + B) : ticks); return (v) => t(v + B); };
+    return out;
+  };
+
   const segs = new Map();
   for (const c of cats) {
     const vs = values.get(c);
@@ -2815,8 +2828,9 @@ function bar(spec, theme) {
   let vmin = Math.min(0, ...all), vmax = Math.max(0, ...all);
   if (pct) { vmin = Math.min(0, vmin); vmax = Math.max(vmax, 1); }
   const allInt = !pct && all.length > 0 && all.every((v) => Number.isInteger(v));
-  const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, all);
-  const axisFmt = spec.yFormat !== undefined ? makeFormat(spec.yFormat, locale, all) : fmt;
+  const allRaw = B === null ? all : all.map((v) => v + B);
+  const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : unshift(makeFormat(spec.format, locale, allRaw));
+  const axisFmt = spec.yFormat !== undefined ? unshift(makeFormat(spec.yFormat, locale, allRaw)) : fmt;
   const missingLabel = spec.missingLabel ?? (String(locale).startsWith('en') ? 'no data' : 'sin dato');
   const vf = (c, i, v) => (m.isMissing(c, i) ? missingLabel : fmt(v));
 
@@ -2871,7 +2885,8 @@ function bar(spec, theme) {
   const runs = groupF ? groupRuns(cats, m.data, m.x, groupF) : null;
   const tickEvery = Math.max(1, Math.floor((spec.xTicks ?? spec.yTicks)?.every ?? 1));
   const body = [];
-  const refs = (spec.refLines || []).map((r) => ({ ...r, y: r.value ?? r.y }));
+  const refs = (spec.refLines || []).map((r) => ({ ...r, y: B !== null && (r.value ?? r.y) !== undefined ? (r.value ?? r.y) - B : r.value ?? r.y }));
+  if (B !== null && spec.baselineLabel !== false) refs.unshift({ y: 0, label: spec.baselineLabel, color: theme.ink, _base: true });
 
   if (!horizontal) {
     if (spec.height === undefined && frame.height < 360) frame.setHeight(360);
@@ -2969,7 +2984,9 @@ function bar(spec, theme) {
     body.push(refLinesY(refs, yS, inner, theme, fmt));
   } else {
     const step = Math.max(multi && !stack ? Math.min(maxBar, 16) * k + 2 * (k - 1) + 10 : maxBar + 9, 12.5 * ctx.textScale * 1.45);
-    const needH = cats.length * step + 30;
+    const baseRef = refs.find((r) => r._base);
+    const capTop = baseRef ? 16 : 0;
+    const needH = cats.length * step + 30 + capTop;
     if (spec.height === undefined) {
       frame.setHeight(area.y + needH + frame.chrome);
       area = { ...area, h: frame.bottom - area.y };
@@ -2979,7 +2996,7 @@ function bar(spec, theme) {
     if (gW) area = { ...area, x: area.x + gW, w: area.w - gW };
     const rightM = showLabels ? valueLabelW + 10 : 8;
     const hasNeg = vmin < 0;
-    const inner = { x: area.x + catW, y: area.y + 4, w: area.w - catW - rightM - (hasNeg && showLabels ? valueLabelW + 10 : 0), h: area.h - (hideAxis ? 8 : 28) };
+    const inner = { x: area.x + catW, y: area.y + 4 + capTop, w: area.w - catW - rightM - (hasNeg && showLabels ? valueLabelW + 10 : 0), h: area.h - (hideAxis ? 8 : 28) - capTop };
     if (hasNeg && showLabels) inner.x += valueLabelW + 10;
     const tickW = measure(axisFmt(Math.max(Math.abs(vmin), Math.abs(vmax))), SIZES.axis) + 18;
     const nTicks = Math.max(2, Math.min(Math.round(inner.w / 110), Math.floor(inner.w / tickW)));
@@ -3042,7 +3059,17 @@ function bar(spec, theme) {
     });
     body.push(el('line', { x1: Math.round(x0) + 0.5, x2: Math.round(x0) + 0.5, y1: inner.y, y2: inner.y + inner.h, stroke: theme.axis, strokeWidth: 1 }));
     if (runs) body.push(groupBandY(runs, (i) => [yb.center(cats[i]) - yb.step / 2 + 1, yb.center(cats[i]) + yb.step / 2 - 1], area.x - gW, gW, theme, inner.x + inner.w));
-    body.push(refLinesX(refs.map((r) => ({ ...r, x: r.y, y: undefined })), xS, inner, theme, fmt));
+    body.push(refLinesX(refs.filter((r) => !r._base).map((r) => ({ ...r, x: r.y, y: undefined })), xS, inner, theme, fmt));
+    if (baseRef) {
+      const px = Math.round(xS(0)) + 0.5;
+      const lab = baseRef.label ? `${baseRef.label} · ${fmt(0)}` : fmt(0);
+      const w = measure(lab, 11.5, 500);
+      const tx = Math.max(inner.x - catW + 4 + w / 2, Math.min(px, inner.x + inner.w + rightM - w / 2));
+      body.push(g({ class: 'pa-refs' }, [
+        el('line', { x1: px, x2: px, y1: inner.y - 2, y2: inner.y + inner.h, stroke: baseRef.color || theme.ink, strokeWidth: 1.25, opacity: 0.7 }),
+        text(+tx.toFixed(1), inner.y - 5, lab, { fill: theme.ink, fontSize: 11.5, fontWeight: 500, textAnchor: 'middle' }),
+      ]));
+    }
   }
 
   const desc = describeBar(m, fmt, locale);
@@ -16798,6 +16825,8 @@ const schema = {
     groupLabels: bool('heatmap with xGroup / yGroup: false drops the band of group names (on a phone they read «Indus…»); `groupColors` stripes stay, on the grid edge next to the labels, with the group name in their tooltip.'),
     leanDots: bool('strip/swarm: lean dot markup. The dot style (fill, fill-opacity, ring) goes once on a <g class="pa-dots"> per run of same-styled dots, and each dot carries only cx/cy (1 decimal), r and its tooltip; with skins, the color variable also goes once on the group (~50% fewer bytes). Dots have no stroke of their own, so a page rule styles the hover ring (`.pa-dots .pa-m:hover { stroke: … }`; the chart ships one in currentColor). Above 1,500 dots the dense layer applies as always.'),
     subWidth: { type: 'string', enum: ['label', 'full'], description: 'dendrogram with `sub` and `size` (horizontal): "label" (default) fits `sub` lines into the names column, which widens to hold them; "full" lets them run under the size column too (the bar and count move up to the name line), so a narrow layout keeps both.' },
+    baseline: number('bar: bars diverge from this value instead of 0 (an index with Chile = 100: `baseline: 100`). Axis, labels, tooltips and refLines stay in the original scale (112, not +12); a line marks the base. Ignored when stacked. Pick a round base: ticks are counted from it.'),
+    baselineLabel: { description: 'bar with `baseline`: the name written on the base line ("Chile" → "Chile · 100"); false drops the line.', anyOf: [{ type: 'string' }, { type: 'boolean' }] },
     stackGap: number('Stacked bar/column: px between stacked segments (default 2; 0 joins them: with many series the gaps wash out thin segments).'),
     clamp: { description: 'strip/swarm/box/violin/point with a value domain (`xDomain` horizontal, `yDomain` vertical): values outside are drawn on its edge, and the edge tick says so ("≤ 0,01%", "≥ 100%") when some value lies beyond; "always" marks both edge ticks even when nothing lies beyond. On a log axis it also lets 0 sit on the low edge.', anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['always'] }] },
     tickFormat: formatSpec('dendrogram: format of the height-axis ticks, apart from `format` (tooltips). Also read as `xFormat` (horizontal) or `yFormat` (vertical). Default: `format`.'),

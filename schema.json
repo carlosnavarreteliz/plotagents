@@ -3050,6 +3050,21 @@
       ],
       "description": "dendrogram with `sub` and `size` (horizontal): \"label\" (default) fits `sub` lines into the names column, which widens to hold them; \"full\" lets them run under the size column too (the bar and count move up to the name line), so a narrow layout keeps both."
     },
+    "baseline": {
+      "type": "number",
+      "description": "bar: bars diverge from this value instead of 0 (an index with Chile = 100: `baseline: 100`). Axis, labels, tooltips and refLines stay in the original scale (112, not +12); a line marks the base. Ignored when stacked. Pick a round base: ticks are counted from it."
+    },
+    "baselineLabel": {
+      "description": "bar with `baseline`: the name written on the base line (\"Chile\" → \"Chile · 100\"); false drops the line.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
     "stackGap": {
       "type": "number",
       "description": "Stacked bar/column: px between stacked segments (default 2; 0 joins them: with many series the gaps wash out thin segments)."
