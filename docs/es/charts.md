@@ -66,6 +66,8 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 
 **Datos que faltan.** Un dato que falta nunca es un cero: la barra no se dibuja, el tooltip dice `missingLabel` («sin dato» / «no data») y `missingMark: "s/d"` lo escribe en la base. Con `stack: "percent"`, una función `format` recibe la participación como fracción (0–1).
 
+**Divergentes desde un valor.** `baseline: 100` dibuja cada barra desde 100 en vez de 0, hacia arriba o hacia abajo (un índice con Chile = 100). El eje, los rótulos, el tooltip y las `refLines` siguen en la escala original (112, no +12), y una línea marca la base: `baselineLabel: "Chile"` escribe «Chile · 100» sobre ella (encima de las barras cuando son horizontales), y `false` la quita. Las barras apiladas la ignoran. Usa una base redonda, porque las marcas del eje se cuentan desde ella. En un teléfono el gráfico es el mismo, con el rótulo de la base fuera de la primera barra.
+
 ## Tiempo
 
 ### `line` · `area`

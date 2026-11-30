@@ -106,6 +106,23 @@ export function bar(spec, theme) {
   const SG = Number.isFinite(+spec.stackGap) && spec.stackGap !== null && spec.stackGap !== '' && +spec.stackGap >= 0 ? +spec.stackGap : 2;
   const k = seriesKeys.length;
 
+  // `baseline: 100`: barras divergentes desde ese valor (un índice con Chile =
+  // 100). Se dibuja sobre valor − base, y todo lo que se escribe (eje, rótulos,
+  // tooltip, líneas de referencia) vuelve a la escala original: 112, no +12.
+  // Sin sentido en barras apiladas (una suma no diverge de un valor), que la ignoran.
+  const B = !stack && spec.baseline !== undefined && spec.baseline !== null && spec.baseline !== '' && Number.isFinite(+spec.baseline) && +spec.baseline !== 0 ? +spec.baseline : null;
+  if (B !== null) {
+    for (const c of cats) values.set(c, values.get(c).map((v, i) => (m.isMissing(c, i) ? 0 : v - B)));
+    for (const [c, e] of m.errs) m.errs.set(c, e.map((r) => (r ? [r[0] - B, r[1] - B] : r)));
+  }
+  const unshift = (f) => {
+    if (B === null) return f;
+    const out = (v) => f(v + B);
+    out.type = f.type;
+    out.tick = (step, ticks) => { const t = f.tick(step, Array.isArray(ticks) ? ticks.map((x) => x + B) : ticks); return (v) => t(v + B); };
+    return out;
+  };
+
   // Valores apilados
   const segs = new Map();
   for (const c of cats) {
@@ -127,9 +144,10 @@ export function bar(spec, theme) {
   // Conteos y enteros: marcas enteras (nunca 0,5 personas).
   const allInt = !pct && all.length > 0 && all.every((v) => Number.isInteger(v));
   // Una función de formato manda también al 100 % (recibe la fracción, 0–1).
-  const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, all);
+  const allRaw = B === null ? all : all.map((v) => v + B);
+  const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : unshift(makeFormat(spec.format, locale, allRaw));
   // `yFormat`: las marcas del eje de valores, aparte de `format` (rótulos y tooltip).
-  const axisFmt = spec.yFormat !== undefined ? makeFormat(spec.yFormat, locale, all) : fmt;
+  const axisFmt = spec.yFormat !== undefined ? unshift(makeFormat(spec.yFormat, locale, allRaw)) : fmt;
   const missingLabel = spec.missingLabel ?? (String(locale).startsWith('en') ? 'no data' : 'sin dato');
   const vf = (c, i, v) => (m.isMissing(c, i) ? missingLabel : fmt(v));
 
@@ -193,7 +211,10 @@ export function bar(spec, theme) {
   const runs = groupF ? groupRuns(cats, m.data, m.x, groupF) : null;
   const tickEvery = Math.max(1, Math.floor((spec.xTicks ?? spec.yTicks)?.every ?? 1));
   const body = [];
-  const refs = (spec.refLines || []).map((r) => ({ ...r, y: r.value ?? r.y }));
+  // Con `baseline`, las líneas de referencia vienen en la escala original, y la
+  // base lleva la suya (con `baselineLabel`, rotulada): sin eje, igual se ve desde dónde divergen.
+  const refs = (spec.refLines || []).map((r) => ({ ...r, y: B !== null && (r.value ?? r.y) !== undefined ? (r.value ?? r.y) - B : r.value ?? r.y }));
+  if (B !== null && spec.baselineLabel !== false) refs.unshift({ y: 0, label: spec.baselineLabel, color: theme.ink, _base: true });
 
   if (!horizontal) {
     // ── Columnas
@@ -305,7 +326,10 @@ export function bar(spec, theme) {
   } else {
     // ── Barras horizontales
     const step = Math.max(multi && !stack ? Math.min(maxBar, 16) * k + 2 * (k - 1) + 10 : maxBar + 9, 12.5 * ctx.textScale * 1.45);
-    const needH = cats.length * step + 30;
+    // La base va rotulada sobre las barras, en su propia franja (no encima de la primera).
+    const baseRef = refs.find((r) => r._base);
+    const capTop = baseRef ? 16 : 0;
+    const needH = cats.length * step + 30 + capTop;
     if (spec.height === undefined) {
       frame.setHeight(area.y + needH + frame.chrome);
       area = { ...area, h: frame.bottom - area.y };
@@ -315,7 +339,7 @@ export function bar(spec, theme) {
     if (gW) area = { ...area, x: area.x + gW, w: area.w - gW };
     const rightM = showLabels ? valueLabelW + 10 : 8;
     const hasNeg = vmin < 0;
-    const inner = { x: area.x + catW, y: area.y + 4, w: area.w - catW - rightM - (hasNeg && showLabels ? valueLabelW + 10 : 0), h: area.h - (hideAxis ? 8 : 28) };
+    const inner = { x: area.x + catW, y: area.y + 4 + capTop, w: area.w - catW - rightM - (hasNeg && showLabels ? valueLabelW + 10 : 0), h: area.h - (hideAxis ? 8 : 28) - capTop };
     if (hasNeg && showLabels) inner.x += valueLabelW + 10;
     // Cuántas marcas caben según el ancho real de sus rótulos (en un teléfono,
     // «7.500.000» no entra cada 50 px): así no hay que ralearlas después.
@@ -380,7 +404,18 @@ export function bar(spec, theme) {
     });
     body.push(el('line', { x1: Math.round(x0) + 0.5, x2: Math.round(x0) + 0.5, y1: inner.y, y2: inner.y + inner.h, stroke: theme.axis, strokeWidth: 1 }));
     if (runs) body.push(groupBandY(runs, (i) => [yb.center(cats[i]) - yb.step / 2 + 1, yb.center(cats[i]) + yb.step / 2 - 1], area.x - gW, gW, theme, inner.x + inner.w));
-    body.push(refLinesX(refs.map((r) => ({ ...r, x: r.y, y: undefined })), xS, inner, theme, fmt));
+    body.push(refLinesX(refs.filter((r) => !r._base).map((r) => ({ ...r, x: r.y, y: undefined })), xS, inner, theme, fmt));
+    if (baseRef) {
+      const px = Math.round(xS(0)) + 0.5;
+      const lab = baseRef.label ? `${baseRef.label} · ${fmt(0)}` : fmt(0);
+      const w = measure(lab, 11.5, 500);
+      // Centrado sobre la base, sin salirse del trazado.
+      const tx = Math.max(inner.x - catW + 4 + w / 2, Math.min(px, inner.x + inner.w + rightM - w / 2));
+      body.push(g({ class: 'pa-refs' }, [
+        el('line', { x1: px, x2: px, y1: inner.y - 2, y2: inner.y + inner.h, stroke: baseRef.color || theme.ink, strokeWidth: 1.25, opacity: 0.7 }),
+        text(+tx.toFixed(1), inner.y - 5, lab, { fill: theme.ink, fontSize: 11.5, fontWeight: 500, textAnchor: 'middle' }),
+      ]));
+    }
   }
 
   const desc = describeBar(m, fmt, locale);

@@ -66,6 +66,8 @@ The value axis always ends on the first round value at or above the largest bar,
 
 **Missing values.** A missing value is never a zero: the bar is not drawn, the tooltip says `missingLabel` ("sin dato" / "no data") and `missingMark: "n/a"` writes it at the base. With `stack: "percent"`, a `format` function receives the share as a fraction (0–1).
 
+**Diverging from a value.** `baseline: 100` draws each bar from 100 instead of 0, up or down (an index where Chile = 100). The axis, value labels, tooltips and `refLines` stay in the original scale (112, not +12), and a line marks the base: `baselineLabel: "Chile"` writes "Chile · 100" on it (above the bars when they are horizontal), and `false` drops it. It is ignored for stacked bars. Pick a round base, because the ticks are counted from it. Phones get the same chart, with the base label kept off the first bar.
+
 ## Time
 
 ### `line` · `area`

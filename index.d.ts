@@ -356,6 +356,10 @@ export interface Spec {
   stack?: boolean | 'percent';
   /** Stacked bar/column: px between stacked segments (default 2; 0 joins them). */
   stackGap?: number;
+  /** bar: bars diverge from this value instead of 0 (`baseline: 100` for an index with Chile = 100). Axis, labels, tooltips and refLines stay in the original scale; a line marks the base. Ignored when stacked. */
+  baseline?: number;
+  /** bar with `baseline`: the name on the base line ("Chile" → "Chile · 100"); false drops the line. */
+  baselineLabel?: string | false;
   horizontal?: boolean;
   sort?: 'desc' | 'asc' | 'none' | 'alpha' | 'start';
   top?: number;
