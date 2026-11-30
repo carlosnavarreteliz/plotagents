@@ -722,7 +722,7 @@
     },
     "views": {
       "type": "array",
-      "description": "pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines), markers? (that view's points, or false for none; hidden views' points cost only their lean markup; a view with no data and the first view's ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
+      "description": "pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, ageBounds?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines), markers? (that view's points, or false for none; hidden views' points cost only their lean markup; a view with no data and the first view's ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
       "items": {
         "type": "object",
         "properties": {
@@ -1107,7 +1107,28 @@
     },
     "ageTo": {
       "type": "string",
-      "description": "pyramid with `ageFrom`: field with the last age of each bracket, inclusive; empty = open bracket."
+      "description": "pyramid with `ageFrom`: field with each bracket's printed end, read by `ageBounds` (by default the last age included: 0 to 4 covers up to 5); empty = open bracket."
+    },
+    "ageEnd": {
+      "type": "string",
+      "description": "pyramid with `ageFrom`: field with each bracket's exclusive end, the start of the next one (0 to 5 covers up to 5; 0 to 1/12 is the first month). Wins over `ageTo` in rows where both are filled; empty = falls back to `ageTo`, or an open bracket."
+    },
+    "ageBounds": {
+      "type": "string",
+      "enum": [
+        "inclusive",
+        "touching",
+        "auto"
+      ],
+      "description": "pyramid: how the printed end of a bracket (label or `ageTo`) is read. \"inclusive\" (default): the last age included (\"0-4\" covers up to 5). \"touching\": the start of the next bracket, as in books that print \"de 7 a 15\", \"de 15 a 25\" (7 to 15 covers up to 15); a bracket with no end that is not the last ends where the next starts. \"auto\": inclusive, except where that would overlap the next bracket; there the end is the next start (mixed tables like \"menores de 1 año\", \"de 1 a 5\", \"de 6 a 9\"). With \"touching\" or \"auto\", brackets that still overlap stop with an error. A view can set its own. Labels may be in months (\"hasta 1 mes\", \"de 1 a 3 meses\", \"de 6 meses a 1 año\")."
+    },
+    "overflow": {
+      "type": "string",
+      "enum": [
+        "fit",
+        "mark"
+      ],
+      "description": "pyramid with `views` or `perYear`: \"fit\" (default) makes the value scale hold every bar. \"mark\": with `perYear`, brackets under one year (months) do not set the common scale; a bar beyond it is cut at the frame edge with an outward tip and its value written above (contiguous ones share one tip and the largest value; each tooltip says it is off the scale). A bar beyond a fixed `xDomain` is always cut and marked this way."
     },
     "ageUnknown": {
       "description": "pyramid: age labels that mean unknown age (besides the ones recognized: \"ignorada\", \"sin dato\", \"unknown\"…). With `views` or `perYear` they are written apart under the pyramid, never spread over the brackets.",

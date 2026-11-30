@@ -8409,19 +8409,43 @@ function pyramid(spec, theme) {
 
 const UNKNOWN_AGE = /ignor|sin dato|no sabe|no declar|no respond|desconoc|unknown|not stated|no data|n\/a/i;
 
-/** El tramo de un rótulo: { lo, hi } en años (hi exclusivo), { lo, open } o { unknown }; null si no se lee. */
-function parseAge(label) {
-  const s = String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const NUM = '(\\d+(?:[.,]\\d+)?)';
+const UNIT = '(meses|mes|months?|años?|anos?|years?)';
+const isMonth = (u) => !!u && /^m/.test(u);
+const yrs = (n, u) => { const x = +String(n).replace(',', '.'); return isMonth(u) ? x / 12 : x; };
+const unitOf = (u) => (isMonth(u) ? 1 / 12 : 1);
+const RE_UNDER = new RegExp(`^(?:menos de|menores de|under|less than|<)\\s*${NUM}\\s*${UNIT}?`);
+const RE_UPTO = new RegExp(`^(?:hasta|up to)\\s*${NUM}\\s*${UNIT}?`);
+const RE_OPEN = new RegExp(`^${NUM}\\s*${UNIT}?\\s*(?:\\+|y m[aá]s|o m[aá]s|(?:en )?adelante|and over|and older|or more|or older)`);
+const RE_RANGE = new RegExp(`^${NUM}\\s*${UNIT}?\\s*(?:-|–|—|a|al|to|hasta)\\s*${NUM}\\s*${UNIT}?`);
+const RE_ONE = new RegExp(`^${NUM}\\s*${UNIT}?$`);
+
+/**
+ * El tramo de un rótulo: { lo, hi } en años (hi exclusivo), { lo, open } o
+ * { unknown }; null si no se lee. Lee meses («de 1 a 3 meses» = 1/12 a 3/12).
+ * Por defecto el fin impreso es una edad cumplida incluida («0-4» cubre hasta
+ * los 5); con `{ touching: true }` es el comienzo del tramo siguiente, como en
+ * los libros que imprimen «de 7 a 15», «de 15 a 25» (7-15 cubre de 7 a 15).
+ */
+function parseAge(label, opts = {}) {
+  const ex = opts.touching === true;
+  let s = String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!s || UNKNOWN_AGE.test(s)) return { unknown: true };
+  s = s.replace(/^(?:de|desde|from)\s+(?=\d)/, '');
   let m;
-  if ((m = /^(?:menos de|under|less than|<)\s*(\d+)/.exec(s))) return { lo: 0, hi: +m[1] };
-  if ((m = /^(\d+)\s*(?:años?|years?)?\s*(?:\+|y m[aá]s|o m[aá]s|and over|and older|or more|or older)/.exec(s))) return { lo: +m[1], open: true };
-  if ((m = /^(\d+)\s*(?:-|–|—|a|al|to)\s*(\d+)/.exec(s))) return +m[2] >= +m[1] ? { lo: +m[1], hi: +m[2] + 1 } : null;
-  if ((m = /^(\d+)\s*(?:años?|years?)?$/.exec(s))) return { lo: +m[1], hi: +m[1] + 1 };
+  if ((m = RE_UNDER.exec(s))) return { lo: 0, hi: yrs(m[1], m[2]) };
+  if ((m = RE_UPTO.exec(s))) return { lo: 0, hi: yrs(m[1], m[2]) + (ex ? 0 : unitOf(m[2])) };
+  if ((m = RE_OPEN.exec(s))) return { lo: yrs(m[1], m[2]), open: true };
+  if ((m = RE_RANGE.exec(s))) {
+    const lo = yrs(m[1], m[2] || m[4]), end = yrs(m[3], m[4]);
+    const hi = end + (ex ? 0 : unitOf(m[4]));
+    return (ex ? end > lo : end >= lo) ? { lo, hi } : null;
+  }
+  if ((m = RE_ONE.exec(s))) { const lo = yrs(m[1], m[2]); return { lo, hi: lo + unitOf(m[2]) }; }
   return null;
 }
 
-const VIEW_FIXED_PYR = ['type', 'width', 'height', 'title', 'subtitle', 'source', 'views', 'viewSelector', 'skins', 'facet', 'perYear', 'percent', 'xDomain', 'ageMax', 'sides', 'colors', 'format', 'legend', 'compareLabel', 'idPrefix', 'ageFrom', 'ageTo'];
+const VIEW_FIXED_PYR = ['type', 'width', 'height', 'title', 'subtitle', 'source', 'views', 'viewSelector', 'skins', 'facet', 'perYear', 'percent', 'xDomain', 'ageMax', 'sides', 'colors', 'format', 'legend', 'compareLabel', 'idPrefix', 'ageFrom', 'ageTo', 'ageEnd', 'overflow'];
 
 function layerModel(s, locale) {
   const data = ensureData(s);
@@ -8430,28 +8454,35 @@ function layerModel(s, locale) {
   const nums = fields.filter((f) => fieldKind(data, f) === 'number');
   const ageF = s.age ?? s.y ?? cats.find((f) => /edad|age|tramo|grupo/i.test(f)) ?? cats[0];
   const sideF = s.sex ?? s.series ?? s.hue ?? cats.find((f) => f !== ageF && /sexo|sex|gender|género|genero/i.test(f)) ?? cats.find((f) => f !== ageF);
-  const valF = s.value ?? s.x ?? nums.find((f) => f !== ageF && f !== sideF && f !== s.ageFrom && f !== s.ageTo);
+  const valF = s.value ?? s.x ?? nums.find((f) => f !== ageF && f !== sideF && f !== s.ageFrom && f !== s.ageTo && f !== s.ageEnd);
   requireField(data, ageF, 'age');
   requireField(data, sideF, 'series');
   requireField(data, valF, 'value');
   const unknownSet = new Set([].concat(s.ageUnknown ?? []).map(String));
-  const ageOf = (r, lab) => {
+  const bounds = s.ageBounds ?? 'inclusive';
+  if (!['inclusive', 'touching', 'auto'].includes(bounds)) throw new PlotError(T(`Unknown ageBounds "${bounds}".`, `ageBounds "${bounds}" no existe.`, locale), T('Use "inclusive", "touching" or "auto".', 'Usa "inclusive", "touching" o "auto".', locale));
+  const touching = bounds === 'touching';
+  const ageOf = (r, lab, touching) => {
     if (unknownSet.has(lab)) return { unknown: true };
     if (s.ageFrom) {
       const lo = num(r[s.ageFrom]);
       if (!Number.isFinite(lo)) return { unknown: true };
+      const end = s.ageEnd ? num(r[s.ageEnd]) : NaN;
+      if (Number.isFinite(end)) return end > lo ? { lo, hi: end } : null;
       const to = s.ageTo ? num(r[s.ageTo]) : NaN;
-      return Number.isFinite(to) ? { lo, hi: to + 1 } : { lo, open: true };
+      if (!Number.isFinite(to)) return { lo, open: true };
+      return touching ? (to > lo ? { lo, hi: to } : null) : { lo, hi: to + 1 };
     }
-    return parseAge(lab);
+    return parseAge(lab, { touching });
   };
   const map = new Map();
   for (const r of data) {
     const lab = String(r[ageF]);
     let b = map.get(lab);
     if (!b) {
-      const a = ageOf(r, lab);
-      if (!a) throw new PlotError(T(`Cannot read the age bracket "${lab}".`, `No se entiende el tramo de edad "${lab}".`, locale), T('Write it as "0-4", "80 and over", "under 1" or a single age, or give `ageFrom` / `ageTo` fields (ageTo empty = open bracket); `ageUnknown: ["…"]` names an unknown-age row.', 'Escríbelo como "0-4", "80 y más", "menos de 1" o una edad sola, o da los campos `ageFrom` / `ageTo` (ageTo vacío = tramo abierto); `ageUnknown: ["…"]` nombra la fila de edad ignorada.', locale));
+      let a = ageOf(r, lab, touching);
+      if (a && bounds === 'auto' && !a.unknown && !a.open) { const x = ageOf(r, lab, true); if (x && !x.open && !x.unknown) a = { ...a, hiEx: x.hi }; }
+      if (!a) throw new PlotError(T(`Cannot read the age bracket "${lab}".`, `No se entiende el tramo de edad "${lab}".`, locale), T('Write it as "0-4", "80 and over", "under 1", "1 to 3 months" or a single age, or give `ageFrom` with `ageTo` (last age included) or `ageEnd` (next bracket\'s start), larger than `ageFrom`; empty = open bracket. `ageUnknown: ["…"]` names an unknown-age row.', 'Escríbelo como "0-4", "80 y más", "menos de 1", "de 1 a 3 meses" o una edad sola, o da `ageFrom` con `ageTo` (última edad incluida) o `ageEnd` (comienzo del tramo siguiente), mayor que `ageFrom`; vacío = tramo abierto. `ageUnknown: ["…"]` nombra la fila de edad ignorada.', locale));
       b = { label: lab, ...a, v: new Map() };
       map.set(lab, b);
     }
@@ -8460,7 +8491,15 @@ function layerModel(s, locale) {
   }
   const list = [...map.values()];
   const total = list.reduce((a, b) => a + [...b.v.values()].reduce((x, y) => x + y, 0), 0) || 1;
-  return { data, ageF, sideF, valF, total, known: list.filter((b) => !b.unknown).sort((a, b) => a.lo - b.lo || (a.hi ?? Infinity) - (b.hi ?? Infinity)), unknown: list.filter((b) => b.unknown), sides: s.sides ?? uniq(data.map((r) => String(r[sideF]))) };
+  const known = list.filter((b) => !b.unknown).sort((a, b) => a.lo - b.lo || (a.hi ?? Infinity) - (b.hi ?? Infinity));
+  if (bounds !== 'inclusive') known.forEach((b, i) => {
+    const nx = known[i + 1];
+    if (b.hiEx !== undefined) { if (nx && b.hi > nx.lo + 1e-3 && Math.abs(b.hiEx - nx.lo) <= 1e-3) b.hi = nx.lo; delete b.hiEx; }
+    if (!nx) return;
+    if (b.open) { delete b.open; b.hi = nx.lo; }
+    if (b.hi > nx.lo + 1e-3) throw new PlotError(T(`Age brackets "${b.label}" and "${nx.label}" overlap.`, `Los tramos "${b.label}" y "${nx.label}" se pisan.`, locale), T(`With \`ageBounds: "${bounds}"\` each bracket ends at most where the next one starts; check the ends.`, `Con \`ageBounds: "${bounds}"\` cada tramo termina a lo más donde empieza el siguiente; revisa los fines.`, locale));
+  });
+  return { data, ageF, sideF, valF, total, known, unknown: list.filter((b) => b.unknown), sides: s.sides ?? uniq(data.map((r) => String(r[sideF]))) };
 }
 
 function pyramidLayers(spec, theme) {
@@ -8493,7 +8532,8 @@ function pyramidLayers(spec, theme) {
   const span = (b) => (b.open ? Math.max(1, ageMax - b.lo) : b.hi - b.lo);
   const raw = (m, b, side) => { const v = b.v.get(side) || 0; return pct ? v / m.total : v; };
   const shown = (m, b, side) => (perYear ? raw(m, b, side) / span(b) : raw(m, b, side));
-  const vmax = Math.max(1e-9, ...models.flatMap((m) => m.known.flatMap((b) => sides.map((sd) => shown(m, b, sd)))));
+  const sets = (b) => !(spec.overflow === 'mark' && perYear && !b.open && span(b) < 1 - 1e-6);
+  const vmax = Math.max(1e-9, ...models.flatMap((m) => m.known.filter(sets).flatMap((b) => sides.map((sd) => shown(m, b, sd)))));
   if (spec._domains) { spec._domains.x = [0, vmax]; if (perYear) spec._domains.y = [0, ageMax]; }
 
   const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, [vmax]);
@@ -8575,6 +8615,23 @@ function pyramidLayers(spec, theme) {
   }).join('');
 
   const unitTxt = T('per year of age', 'por año de edad', locale);
+  const overMarks = (over, k) => {
+    const out = [];
+    const xe = k === 0 ? cx0 - len(dmax) : cx1 + len(dmax);
+    const dir = k === 0 ? -1 : 1;
+    const runs = [];
+    for (const o of over.sort((a, b) => a.y0 - b.y0)) {
+      const r = runs[runs.length - 1];
+      if (r && o.y0 - r.y1 <= 1) { r.y1 = Math.max(r.y1, o.y1); r.v = Math.max(r.v, o.v); } else runs.push({ ...o });
+    }
+    for (const r of runs) {
+      const mid = (r.y0 + r.y1) / 2, hh = Math.max(3.5, (r.y1 - r.y0) / 2);
+      const d = `M${xe.toFixed(1)},${(mid - hh).toFixed(1)}L${(xe + dir * 5).toFixed(1)},${mid.toFixed(1)}L${xe.toFixed(1)},${(mid + hh).toFixed(1)}Z`;
+      out.push(el('path', { d, fill: r.c, class: 'pa-over', 'pointer-events': 'none' }));
+      out.push(text(+(xe - dir * 1).toFixed(1), +(mid - hh - 4).toFixed(1), fmt(r.v), { fill: readable(r.c, theme), fontSize: ageSize - 1, fontWeight: 600, textAnchor: k === 0 ? 'start' : 'end', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round', class: 'pa-over', 'pointer-events': 'none' }));
+    }
+    return out.join('');
+  };
   layers.forEach((L, li) => {
     const { m } = L;
     const TT = tipper(L.s, m.data, locale);
@@ -8587,11 +8644,13 @@ function pyramidLayers(spec, theme) {
       parts.push(text(hx, area.y + 14, sd, { fill: readable(cmap.get(sd), theme), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
       parts.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, area.y + 14, pctTxt(sideTot(sd), m.total), { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
     });
+    const over = [[], []];
     for (const b of m.known) {
       if (!perYear && !rows.includes(b.label)) continue;
       const bd = band(b);
       sides.forEach((sd, k) => {
         const v = shown(m, b, sd);
+        if (v > dmax * (1 + 1e-9)) over[k].push({ y0: bd.by, y1: bd.by + bd.bh, v, c: cmap.get(sd) });
         const w = len(Math.min(v, dmax));
         const c = cmap.get(sd);
         const x = k === 0 ? cx0 - w : cx1;
@@ -8600,6 +8659,7 @@ function pyramidLayers(spec, theme) {
         const lines = [`${b.label} · ${sd}`, fmtRaw(r) + (pct ? '' : ` · ${pctTxt(r, m.total)}`)];
         if (perYear) lines.push(`${fmt(v)} ${unitTxt}`);
         if (b.open) lines.push(perYear ? T(`Open bracket: drawn from ${b.lo} to ${ageMax}`, `Tramo abierto: dibujado de ${b.lo} a ${ageMax} años`, locale) : T('Open bracket', 'Tramo abierto', locale));
+        if (v > dmax * (1 + 1e-9)) lines.push(T(`Off the scale: drawn up to ${fmt(dmax)}`, `Se sale de la escala: dibujada hasta ${fmt(dmax)}`, locale));
         const kids = [el('rect', { x: k === 0 ? area.x : cx1, y: +bd.y0.toFixed(2), width: halfW, height: +Math.max(1, bd.y1 - bd.y0).toFixed(2), fill: 'transparent' })];
         if (d) kids.push(el('path', { d, ...(b.open ? dashedAttrs(H, c) : { fill: c }) }));
         parts.push(g({ class: 'pa-m', 'data-tip': TT({ [m.ageF]: b.label, [m.sideF]: sd }, ...lines) }, kids));
@@ -8609,6 +8669,7 @@ function pyramidLayers(spec, theme) {
         parts.push(text(cx1 + w + 6, +((bd.y0 + bd.y1) / 2 + 4).toFixed(1), b.label, { fill: theme.muted, fontSize: ageSize - 1, fontStyle: 'italic', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' }));
       }
     }
+    over.forEach((o, k) => { if (o.length) parts.push(overMarks(o, k)); });
     if (m.unknown.length) {
       const lab = m.unknown.map((b) => b.label).join(', ');
       const vals = sides.map((sd) => { const r = m.unknown.reduce((a, b) => a + raw(m, b, sd), 0); return `${sd} ${fmtRaw(r)}`; }).join(' · ');
@@ -16557,7 +16618,7 @@ const schema = {
     borderWidth: { type: 'number', description: 'Map: width of the borders between regions.' },
     pointRadius: { type: 'number', description: 'Map: radius of Point features in your own GeoJSON (default 5).' },
     missing: { type: 'string', enum: ['hatch', 'plain', 'context', 'tint', 'gap'], description: 'Cells/regions without data. choropleth: "hatch" (default), "plain" (flat tint) or "context" (flat tint, no tooltip and no "no data" key: regions drawn only as surroundings). heatmap: "tint" (default), "plain" (outline only), "hatch" or "gap" (nothing drawn).' },
-    views: { type: 'array', description: 'pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view\'s lines), markers? (that view\'s points, or false for none; hidden views\' points cost only their lean markup; a view with no data and the first view\'s ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root\'s data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, data: { type: 'array', items: { type: 'object' } } } } },
+    views: { type: 'array', description: 'pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, ageBounds?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view\'s lines), markers? (that view\'s points, or false for none; hidden views\' points cost only their lean markup; a view with no data and the first view\'s ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root\'s data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, data: { type: 'array', items: { type: 'object' } } } } },
     pathPrecision: { type: 'integer', minimum: 0, maximum: 3, description: 'sankey: decimals of the link paths (default 2). Maps: decimals of the drawn path coordinates, in pixels. Setting it (or `simplify`) writes compact paths: relative commands, rounded to this grid (default 1). About half the bytes of the default paths.' },
     simplify: { type: 'number', minimum: 0, description: 'Maps: simplify each outline on screen (Douglas–Peucker) with this tolerance in pixels (0.3–1 is invisible on a page and cuts a detailed map to a third). Implies compact paths (`pathPrecision`).' },
     sprite: { type: 'string', description: 'choropleth: path of an outlines file written once with mapSprite(spec) (e.g. "/maps/chile.svg"). Each region becomes a <use href="file#id"> through one transform that frames and turns it, so one cached file serves every page, width and framing; colors, classes, tooltips and links stay on the <use>. Points are still drawn inline. Paths and http(s) only, no #.' },
@@ -16605,7 +16666,10 @@ const schema = {
     perYear: bool('pyramid: the age axis becomes years and each bar is as tall as its bracket is wide; its length is its value divided by the years it covers (people, or with `percent` the share of the population, per year of age). Brackets of different widths (quinquennial, decennial, 0-6 and 7-14…) and other censuses then compare and overlay. Brackets are read from the labels ("0-4", "0 a 4", "80 y más", "80+", "menos de 1", "5") or from `ageFrom`/`ageTo`.'),
     ageMax: number('pyramid with `perYear`: top of the age axis in years (default 100, or the highest bracket end). An open bracket ("80 y más") is drawn hatched up to it and named.'),
     ageFrom: field('pyramid: field with the first age of each bracket (instead of reading the label).'),
-    ageTo: field('pyramid with `ageFrom`: field with the last age of each bracket, inclusive; empty = open bracket.'),
+    ageTo: field('pyramid with `ageFrom`: field with each bracket\'s printed end, read by `ageBounds` (by default the last age included: 0 to 4 covers up to 5); empty = open bracket.'),
+    ageEnd: field('pyramid with `ageFrom`: field with each bracket\'s exclusive end, the start of the next one (0 to 5 covers up to 5; 0 to 1/12 is the first month). Wins over `ageTo` in rows where both are filled; empty = falls back to `ageTo`, or an open bracket.'),
+    ageBounds: { type: 'string', enum: ['inclusive', 'touching', 'auto'], description: 'pyramid: how the printed end of a bracket (label or `ageTo`) is read. "inclusive" (default): the last age included ("0-4" covers up to 5). "touching": the start of the next bracket, as in books that print "de 7 a 15", "de 15 a 25" (7 to 15 covers up to 15); a bracket with no end that is not the last ends where the next starts. "auto": inclusive, except where that would overlap the next bracket; there the end is the next start (mixed tables like "menores de 1 año", "de 1 a 5", "de 6 a 9"). With "touching" or "auto", brackets that still overlap stop with an error. A view can set its own. Labels may be in months ("hasta 1 mes", "de 1 a 3 meses", "de 6 meses a 1 año").' },
+    overflow: { type: 'string', enum: ['fit', 'mark'], description: 'pyramid with `views` or `perYear`: "fit" (default) makes the value scale hold every bar. "mark": with `perYear`, brackets under one year (months) do not set the common scale; a bar beyond it is cut at the frame edge with an outward tip and its value written above (contiguous ones share one tip and the largest value; each tooltip says it is off the scale). A bar beyond a fixed `xDomain` is always cut and marked this way.' },
     ageUnknown: { description: 'pyramid: age labels that mean unknown age (besides the ones recognized: "ignorada", "sin dato", "unknown"…). With `views` or `perYear` they are written apart under the pyramid, never spread over the brackets.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
     compareData: { type: 'array', items: { type: 'object' }, description: 'pyramid: another count (same fields) drawn as a stepped outline over the bars, e.g. the latest census. With `views`, a spec-level one is a single outline on top of every view; one inside a view shows only in it.' },
     compareLabel: { type: 'string', description: 'pyramid: legend name of the `compareData` outline.' },
