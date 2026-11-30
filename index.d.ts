@@ -764,6 +764,24 @@ export interface Spec {
   ticks?: Array<number | [number, string]>;
   /** dotplot: largest dot diameter in px. */
   dotSize?: number;
+  /** ribbon: the field naming the row each part belongs to (default "row"). */
+  row?: string;
+  /** ribbon: the rows in order: `label` on the left (linking to `href`), `note` after the row total. */
+  rows?: Array<{ id: string | number; label?: string; note?: string; href?: string }>;
+  /** ribbon: a dashed line with its text before a row (an event between two counts). */
+  breaks?: Array<{ before: string | number; label?: string }>;
+  /** ribbon: px between rows. */
+  rowGap?: number;
+  /** ribbon: px of slot between two parts (default 1.5). */
+  gap?: number;
+  /** ribbon: a field whose text (lines split by \n) is added to each part's tooltip. */
+  detail?: string;
+  /** ribbon: the figure under a part's name when the row is tall enough: its value (default) or its share of the row. */
+  partValue?: 'value' | 'share';
+  /** ribbon: false drops the row names on the left. */
+  rowLabels?: boolean;
+  /** ribbon: color of the names written inside the parts (default: the surface color). */
+  labelColor?: string;
   /** spark: false hides the end dot. */
   dot?: boolean;
   /** rail: low and high ends (a field of the row, or a number). */
