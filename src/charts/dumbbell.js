@@ -109,7 +109,11 @@ export function dumbbell(spec, theme) {
   // Rejilla y eje.
   const tks = [];
   for (let t = t0; t <= hi + nd.step * 1e-6; t += nd.step) tks.push(+t.toFixed(10));
-  const tf = fmt.tick ? fmt.tick(nd.step, tks) : fmt;
+  //: las marcas: `xFormat` si viene; si `format` es una función (pensada para
+  //: las cifras), las marcas llevan sólo los decimales que piden ellas
+  const tf = spec.xFormat !== undefined && spec.xFormat !== null ? makeFormat(spec.xFormat, locale, tks)
+    : typeof spec.format === 'function' ? makeFormat(undefined, locale, tks)
+    : fmt.tick ? fmt.tick(nd.step, tks) : fmt;
   for (const t of tks) {
     const gx = Math.round(sx(t)) + 0.5;
     body.push(el('line', { x1: gx, x2: gx, y1: inner.y - 2, y2: inner.y + inner.h, stroke: theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));

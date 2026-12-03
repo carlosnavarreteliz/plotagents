@@ -78,6 +78,14 @@ test('dumbbell: needs series; aliases, schema and the per-type entry', () => {
   assert.match(coreOnly(base), /data-pa-type="dumbbell"/);
 });
 
+test('dumbbell: a format function labels the figures; the ticks keep their own decimals', () => {
+  const t = texts(plot({ ...base, format: (v) => v.toFixed(1), xDomain: [0, 80] }));
+  assert.ok(t.includes('74.5'));
+  assert.ok(t.includes('20') && !t.includes('20.0'));
+  const x = texts(plot({ ...base, xDomain: [0, 80], xFormat: (v) => `${v} y` }));
+  assert.ok(x.includes('40 y'));
+});
+
 test('dumbbell: same input, same drawing', () => {
   assert.equal(plot(base), plot(base));
 });

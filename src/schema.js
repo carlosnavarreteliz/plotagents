@@ -311,7 +311,7 @@ export const schema = {
     xLabel: { type: 'string', description: 'x-axis title.' },
     yLabel: { type: 'string', description: 'y-axis title (drawn horizontally above the axis).' },
     format: formatSpec('Value format: "number" | "compact" | "percent" | "currency" | "integer", or { type, prefix, suffix, decimals (0–20), currency }.'),
-    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year (censuses with exact dates).'),
+    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist). dumbbell: the value-axis ticks (default: `format`, or the ticks\' own decimals when `format` is a function). line on dates: "year" writes only the year (censuses with exact dates).'),
     yFormat: formatSpec('Format of the y-axis ticks (line, area, bar: the value axis), apart from `format`, which writes labels and tooltips. Default: `format`.'),
 
     // Emphasis and annotation

@@ -150,6 +150,7 @@ plot({ type: 'dumbbell', data, x: 'year', y: 'years', series: 'sex',
 | `diff` | `true` writes at the end of each row the last series minus the first, signed (`+7.0`); a string also heads that column and names the line in the row's tooltip. |
 | `xDomain`, `zero` | The value axis: `[from, to]`, or `zero: true` to include 0 (a level that doubled reads as doubled). |
 | `labels` | `false` drops the figures at the ends (the tooltip keeps them). |
+| `xFormat` | Format of the axis ticks; by default `format`, or the ticks' own decimals when `format` is a function. |
 | `dotRadius` | Dot radius in px (6; 5 on a phone). |
 | `highlight` | A row (or list) keeps its colors; the rest are muted. |
 | `missingLabel` | What a row without any value says (`"sin dato"` / `"no data"`); it is never drawn as 0. A row with one value gets its dot and no line. |

@@ -2170,7 +2170,7 @@
       ]
     },
     "xFormat": {
-      "description": "Format of x values when x is a measure (scatter, regplot, hist). line on dates: \"year\" writes only the year (censuses with exact dates).",
+      "description": "Format of x values when x is a measure (scatter, regplot, hist). dumbbell: the value-axis ticks (default: `format`, or the ticks' own decimals when `format` is a function). line on dates: \"year\" writes only the year (censuses with exact dates).",
       "anyOf": [
         {
           "type": "string",

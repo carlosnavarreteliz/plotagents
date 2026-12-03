@@ -150,6 +150,7 @@ plot({ type: 'dumbbell', data, x: 'año', y: 'años', series: 'sexo',
 | `diff` | `true` escribe al final de cada fila la última serie menos la primera, con signo (`+7,0`); un texto además encabeza esa columna y nombra la línea en el tooltip de la fila. |
 | `xDomain`, `zero` | El eje de valores: `[desde, hasta]`, o `zero: true` para incluir el 0 (un nivel que se duplicó se lee duplicado). |
 | `labels` | `false` quita las cifras de las puntas (el tooltip las conserva). |
+| `xFormat` | El formato de las marcas del eje; por defecto el de `format`, o los decimales de las propias marcas si `format` es una función. |
 | `dotRadius` | Radio del punto en px (6; 5 en el teléfono). |
 | `highlight` | Una fila (o lista) conserva sus colores; el resto se aclara. |
 | `missingLabel` | Lo que dice una fila sin ningún valor (`"sin dato"` / `"no data"`); nunca se dibuja como 0. Una fila con un solo valor lleva su punto y ninguna línea. |
