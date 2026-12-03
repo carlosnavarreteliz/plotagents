@@ -3,25 +3,10 @@
 //   import { plot } from 'plotagents';
 //   const svg = plot({ data, x: 'region', y: 'ventas', title: 'Biobío lidera las ventas' });
 //
-import { getTheme, themeFor, themes, palettes, ramps, paletteFamilies, familyColors, familyNames, colorMap, fontSpec, deepMerge, registerTheme, isColor, FONT_CSS } from './theme.js';
-import { withContext } from './context.js';
+import { getTheme, themeFor, themes, palettes, ramps, paletteFamilies, familyColors, familyNames, familyOf, registerTheme, FONT_CSS } from './theme.js';
 import { validatePalette } from './palette.js';
-import { bar } from './charts/bar.js';
-import { line } from './charts/line.js';
-import { scatter } from './charts/scatter.js';
-import { treemap, squarify } from './charts/treemap.js';
-import { donut, pie } from './charts/donut.js';
-import { sunburst } from './charts/sunburst.js';
-import { hist, kde, ecdf } from './charts/dist.js';
-import { regplot, residplot, jointplot } from './charts/regplot.js';
-import { box, violin, strip, swarm, point } from './charts/categorical.js';
-import { radar } from './charts/radar.js';
-import { network } from './charts/network.js';
-import { chord } from './charts/chord.js';
-import { pyramid } from './charts/pyramid.js';
-import { flowchart } from './charts/flowchart.js';
-import { gantt } from './charts/gantt.js';
-import { wordcloud, countWords } from './charts/wordcloud.js';
+import { squarify } from './charts/treemap.js';
+import { countWords } from './charts/wordcloud.js';
 import { choropleth, symbolMap, mapSprite } from './charts/choropleth.js';
 import { pointmap, embedTiles, TILE_PROVIDERS } from './charts/pointmap.js';
 import { registerGeo, getGeo, registeredGeo, toFeatureCollection } from './geo/registry.js';
@@ -30,16 +15,11 @@ import { registerGeo, getGeo, registeredGeo, toFeatureCollection } from './geo/r
 import './geo/chile.js';
 import './geo/world.js';
 import './geo/usa.js';
-import { heatmap } from './charts/heatmap.js';
-import { corr, pairplot, correlations } from './charts/corr.js';
-import { sankey } from './charts/sankey.js';
-import { kpi } from './charts/kpi.js';
+import { correlations } from './charts/corr.js';
 import { table } from './charts/table.js';
-import { autoLocale, detectLocale } from './i18n.js';
-import { ensureData, PlotError, fieldKind, uniq, num, toRows, packTable } from './data.js';
-import { facet } from './facet.js';
-import { parseDate } from './format.js';
-import { inferType, TYPES, ALIASES, normalizeType } from './infer.js';
+import { detectLocale, isEn } from './i18n.js';
+import { PlotError, toRows, packTable } from './data.js';
+import { TYPES, ALIASES } from './infer.js';
 import { lint, _setProbe } from './lint.js';
 import { schema, toolDefinition, dashboardSchema } from './schema.js';
 import { attach, attachSource } from './interact.js';
@@ -49,7 +29,7 @@ import { dashboard, lintDashboard, safeDashboard } from './dashboard-node.js';
 import { makeFormat, formatNumber, formatCompact } from './format.js';
 import { esc } from './svg.js';
 import { pageBundle } from './page-bundle.js';
-import { expandSkins, mergeSkins, cssVars, plotWithVars, paletteAlternatives } from './skins.js';
+import { paletteAlternatives } from './skins.js';
 import { resolveColorScale, colorScaleNames, interpolate as interpolateColor, COLORMAPS, QUALITATIVE } from './colorscales.js';
 
 import './core.js';
@@ -114,10 +94,10 @@ export function toHTML(specs, { title = 'Gráficos', lang = 'es', columns = 1 } 
   };
   // Paletas alternativas (`palettes`): botones que ponen data-palette en <html>.
   const alts = [...new Set(list.flatMap((s) => { try { return paletteAlternatives(withDefaults(s), familyNames()) || []; } catch { return []; } }))];
-  const en = String(lang).startsWith('en');
+  const en = isEn(lang);
   const switcher = alts.length > 1
     ? `<nav class="pa-palettes" aria-label="${en ? 'Color palette' : 'Paleta de colores'}">${alts.map((n, i) => {
-      const f = paletteFamilies[n] && Object.prototype.hasOwnProperty.call(paletteFamilies, n) ? paletteFamilies[n] : null;
+      const f = familyOf(n);
       const sw = (f ? (dark ? f.dark : f.colors) : palettes[n] || []).slice(0, 4).map((c) => `<i style="background:${cssText(c)}"></i>`).join('');
       return `<button type="button" data-palette="${esc(n)}" aria-pressed="${i === 0}">${sw}<span>${esc(f ? f.label[en ? 'en' : 'es'] : n)}</span></button>`;
     }).join('')}</nav>`

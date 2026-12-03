@@ -4,7 +4,7 @@
 import { ensureData, fieldsOf, fieldKind, uniq, num, PlotError, toRows } from './data.js';
 import { inferType, TYPES, normalizeType } from './infer.js';
 import { validatePalette } from './palette.js';
-import { themeFor, themes, palettes, ramps, isColor, familyNames, paletteFamilies } from './theme.js';
+import { themeFor, themes, palettes, ramps, isColor, familyNames, familyOf } from './theme.js';
 import { resolveColorScale, colorScaleNames, RAINBOW } from './colorscales.js';
 import { schema } from './schema.js';
 import { parseDate } from './format.js';
@@ -127,7 +127,7 @@ function lintSpec(spec = {}) {
     const th = themeFor(spec);
     const n = Math.max(2, Math.min(th.categorical.length, nSeries));
     // Una familia apagada a propósito se valida con su propio piso de croma.
-    const fam = typeof spec.palette === 'string' && Object.prototype.hasOwnProperty.call(paletteFamilies, spec.palette) ? paletteFamilies[spec.palette] : null;
+    const fam = familyOf(spec.palette);
     const rep = validatePalette(th.categorical.slice(0, n), { mode: th.mode, surface: th.surface, pairs: type === 'scatter' || type === 'bubble' ? 'all' : 'adjacent', ...(fam?.minChroma ? { minChroma: fam.minChroma } : {}) });
     for (const c of rep.checks) if (c.status === 'fail') warn('palette-' + c.name, `Paleta: ${c.detail}`, 'Cambia el orden o los tonos, o usa la paleta de fábrica.');
   }

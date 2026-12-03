@@ -8,7 +8,8 @@
 //
 // Ojo: un SVG usado como <img> no carga recursos externos (las teselas). Usa el
 // SVG en línea, toHTML(), o embedTiles() para incrustarlas como data: URI.
-import { el, g, text, tip, dotLayer, esc, hitsAny } from '../svg.js';
+import { el, g, text, dotLayer, esc, hitsAny } from '../svg.js';
+import { tipper } from '../tooltip.js';
 import { measure } from '../text.js';
 import { makeFormat, formatNumber } from '../format.js';
 import { colorMap, ramp, hexToRgb, mix } from '../theme.js';
@@ -401,6 +402,8 @@ export function pointmap(spec, theme) {
 
   // 3) Puntos: grandes abajo, chicos encima; los fuera de foco, al fondo.
   const ring = theme.surface;
+  // `tooltip` como en el resto de la biblioteca (campos, omit, false), sobre la fila de cada punto.
+  const TT = tipper(spec, data, locale);
   const sorted = [...pts].sort((a, b) => focus(a) - focus(b) || rOf(b) - rOf(a));
   const circles = sorted.map((p) => {
     const c = focus(p) ? colorOf(p) : theme.dim;
@@ -408,7 +411,7 @@ export function pointmap(spec, theme) {
     if (hueF) lines.push(`${humanize(hueF)}: ${p.k}`);
     if (sizeF && Number.isFinite(p.s)) lines.push(`${humanize(sizeF)}: ${fs(p.s)}`);
     if (valueF && Number.isFinite(p.v)) lines.push(`${humanize(valueF)}: ${fv(p.v)}`);
-    return { class: 'pa-m', cx: p.x, cy: p.y, r: rOf(p), fill: c, fillOpacity: !focus(p) ? 0.75 : dense ? 0.6 : rMax ? 0.82 : 0.92, stroke: dense ? 'none' : ring, strokeWidth: dense ? null : rMax ? 1.25 : 1.5, 'data-tip': tip(...lines), 'data-color': c };
+    return { class: 'pa-m', cx: p.x, cy: p.y, r: rOf(p), fill: c, fillOpacity: !focus(p) ? 0.75 : dense ? 0.6 : rMax ? 0.82 : 0.92, stroke: dense ? 'none' : ring, strokeWidth: dense ? null : rMax ? 1.25 : 1.5, 'data-tip': TT([p.r], ...lines), 'data-color': c };
   });
   layer.push(g({ class: 'pa-points' }, dotLayer(circles)));
 

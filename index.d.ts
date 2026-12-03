@@ -449,11 +449,17 @@ export interface Spec {
    * live in content-named variables on `.pa-skins`; `{ skinCSS: false }` leaves their rules to skinCSS(specs), once per page.
    */
   bare?: boolean | { skinCSS?: boolean };
+  /** wordcloud: extra words to ignore when counting raw text. */
+  stopwords?: string[];
+  /** wordcloud: smallest font size (default 11). */
+  minFont?: number;
+  /** wordcloud: largest font size (default from the panel size). */
+  maxFont?: number;
   theme?: ThemeInput;
   /** A palette family ("cdia"; minimal 5-color "arcilla", "nordico", "tinta": categorical + matching ramps, light and dark), a palette name ("okabe-ito", "tab10", "Set2"…, or any colormap, sampled) or a list of colors. */
   palette?: PaletteFamily | (string & {}) | string[];
   /** Alternative palettes in one SVG (names, or true for every family). The first (or `palette`) is the default; `data-palette="name"` on an ancestor switches. */
-  palettes?: Array<PaletteFamily | (string & {})> | boolean | null;
+  palettes?: Array<PaletteFamily | (string & {})> | boolean | string | null;
   ramp?: string | string[];
   hue?: string;
   facet?: string;
@@ -534,6 +540,7 @@ export interface Spec {
   padding?: Padding;
   fontFamily?: string;
   fontImport?: boolean;
+  /** false drops the background rectangle (the page shows through); with `bare`, true draws it. */
   background?: boolean;
   maxSlices?: number;
   centerValue?: string;
