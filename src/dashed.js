@@ -12,7 +12,7 @@
 //   dashedFrom: "2025"                  → desde ese x en adelante (líneas, áreas y columnas)
 //   dashedLabel: "Estimación"           → entrada de leyenda y línea en el tooltip
 import { el } from './svg.js';
-import { isHex } from './rgb.js';
+import { isHex, isRgbFn } from './rgb.js';
 import { ramp, readable } from './theme.js';
 import { esEn as T } from './i18n.js';
 
@@ -52,6 +52,10 @@ export function fromTest(spec, toNum) {
   return Number.isFinite(t) ? (x) => Number.isFinite(x) && x >= t : null;
 }
 
+// Un color que se puede mezclar: hex o rgb()/rgba(). Tiene que aceptar los
+// dos: plotWithVars dibuja una vez con el respaldo (hex) y otra con una sonda
+// rgba(), y el dibujo de ambas debe ser el mismo salvo en los colores.
+const mixable = (c) => isHex(String(c ?? '').trim()) || isRgbFn(c);
 
 /**
  * Fábrica de rellenos rayados, uno por color. `fill(c)` da el url(#…) y
@@ -65,7 +69,7 @@ export function hatcher(theme, id) {
       return `url(#${pats.get(color)})`;
     },
     /** Contorno: el mismo tono, con al menos 3:1 contra el fondo (WCAG, gráficos). */
-    stroke(color) { return isHex(color) ? readable(color, theme, 3) : color; },
+    stroke(color) { return mixable(color) ? readable(color, theme, 3) : color; },
     defs() {
       return [...pats].map(([c, pid]) => pattern(pid, c, theme)).join('');
     },
@@ -74,7 +78,7 @@ export function hatcher(theme, id) {
 }
 
 function pattern(pid, color, theme) {
-  const bg = isHex(color) && isHex(theme.surface) ? ramp([theme.surface, color], theme.mode === 'dark' ? 0.3 : 0.22) : null;
+  const bg = mixable(color) && mixable(theme.surface) ? ramp([theme.surface, color], theme.mode === 'dark' ? 0.3 : 0.22) : null;
   return el('pattern', { id: pid, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, [
     bg ? el('rect', { width: 6, height: 6, fill: bg }) : el('rect', { width: 6, height: 6, fill: color, fillOpacity: 0.22 }),
     el('rect', { width: 2.6, height: 6, fill: color }),

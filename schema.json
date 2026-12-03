@@ -53,6 +53,7 @@
         "dendrogram",
         "dotplot",
         "rail",
+        "ribbon",
         "barplot",
         "countplot",
         "columns",
@@ -170,6 +171,8 @@
         "hclust",
         "cluster-tree",
         "riel",
+        "cinta",
+        "cintas",
         "range-rail",
         "field-rail",
         "dot-plot",
@@ -220,6 +223,14 @@
     "source": {
       "type": "string",
       "description": "Optional. Data source, shown at the bottom right."
+    },
+    "ariaLabel": {
+      "type": "string",
+      "description": "Accessible name of the chart (the `aria-label` a screen reader reads) without drawing a title; default `title`, or the chart type when there is none."
+    },
+    "idPrefix": {
+      "type": "string",
+      "description": "Base of the SVG's internal ids (aria description, clip paths, gradients, hatch patterns, arrow markers, map clip and no-data pattern): every id becomes \"<idPrefix>-<kind>\". Without it, ids carry a hash of what the chart draws (colors left out, so skins and CSS-variable colors keep the same ids): two charts that draw differently never share an id. Set it when the same chart appears twice on a page or ids must not change when the data does; letters, digits, - and _."
     },
     "locale": {
       "type": "string",
@@ -295,7 +306,7 @@
     },
     "sub": {
       "type": "string",
-      "description": "dendrogram (rows input): a second line under each leaf name (horizontal); rows grow to fit it."
+      "description": "dendrogram (rows input): a second line under each leaf name (horizontal); \"\\n\" splits it into several lines. Rows grow to fit."
     },
     "from": {
       "type": "string",
@@ -460,7 +471,7 @@
     },
     "rowHeight": {
       "type": "number",
-      "description": "gantt: row height in px."
+      "description": "gantt: row height in px. Horizontal box/violin/strip/swarm/point: px per category row, the exact pitch between rows (default 46; with hue and dodge, 22 per group + 12). Sets the chart height when `height` is not given."
     },
     "collapsed": {
       "description": "gantt: phases (values of `group`) drawn collapsed into one summary row; true collapses all. In the browser a click on a phase header toggles it.",
@@ -609,7 +620,7 @@
       ]
     },
     "links": {
-      "description": "choropleth/symbolmap: lines between places, drawn above the regions. [{ from, to, value }] or { data, from, to, value, color, curveness (0.2), width: [min, max] px (0.75–6), opacity, label }. Ends are region keys (same matching as `key`) or [lon, lat]. A line is a relation, not a route: curved, one color, no arrowheads, width proportional to value; each line is a hoverable mark with data-key \"from→to\".",
+      "description": "choropleth/symbolmap: lines between places, drawn above the regions. [{ from, to, value }] or { data, from, to, value, color, curveness (0.2), width: [min, max] px (0.75–6), widthScale (\"linear\" default, or \"sqrt\": width by the square root of value/max), opacity, label, fromLabel / toLabel (fields naming each end in the line's tooltip), format (number format of the line's tooltip, default the map's), ends (true or { radius, scale, skip, skipPoints }: a dot at each place a line joins; radius a number (2.5) or [min, max] sized by the sum of the lines meeting there, area-proportional with scale \"sqrt\" (default) or \"linear\"; skip: keys left without a dot; skipPoints: true leaves point regions without one; colored by the group or one class per color, restylable without !important) }. Ends are region keys (same matching as `key`) or [lon, lat] (named \"lat, lon\"; on already-projected geometry, \"x, y\"). A line is a relation, not a route: curved, one color, no arrowheads, width proportional to value; each line is a hoverable mark with data-key \"from→to\".",
       "anyOf": [
         {
           "type": "array",
@@ -641,7 +652,7 @@
       "description": "dendrogram: \"horizontal\" (root left, leaves right, default) or \"vertical\" (root on top)."
     },
     "markers": {
-      "description": "Map: points on top, from [{ lon, lat, label, value?, color? }] or { data, lon, lat, label, size, color, legend, maxRadius, labels }. With a size field, circles are area-proportional.",
+      "description": "Map: points on top, from [{ lon, lat, label, value?, color? }] or { data, lon, lat, label, size, color (a color, or a field with one per row), key, legend, radius (4.5), maxRadius (14), minRadius (3: the smallest dot of a size field), labels, stroke (false, or a color; default the background), strokeWidth (1.5), opacity (fill opacity of every dot; default 0.8 on dots over 6 px), precision (decimals of cx/cy/r; default `pathPrecision`, else 2), inset (px kept at the map edge for a dot and its label, 12), tooltip (like the chart `tooltip`, over the marker row: fields, { title, text, fields, replace }, a function, or false), format (number format of the size in the tooltip; default the map's) }. With a size field, circles are area-proportional. Dots are lean: border and opacity on the group, one class per color with one CSS rule (one color: the group's fill), so a page restyles them without !important and skins change one rule. choropleth with `views`: a view may bring its own `markers` (or `markers: false`).",
       "anyOf": [
         {
           "type": "array",
@@ -660,6 +671,41 @@
       "items": {
         "type": "object"
       }
+    },
+    "highlightMode": {
+      "type": "string",
+      "enum": [
+        "dim",
+        "outline"
+      ],
+      "description": "Maps with `highlight`: \"dim\" (default) outlines the highlighted regions and draws the rest at half opacity; \"outline\" only outlines them."
+    },
+    "highlightColor": {
+      "type": "string",
+      "description": "Maps: color of the outline around highlighted regions (default the theme ink). A CSS variable with a fallback works, and a skin or a view can set its own."
+    },
+    "highlightWidth": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Maps: width in pixels of the outline around highlighted regions (default 1.5)."
+    },
+    "fitPadding": {
+      "description": "Maps with `fitTo`: the margin around what is framed. A number is a fraction of the framed extent on each side (default 0.06; 0 = flush); \"12px\" is pixels inside the map box.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\d+(\\.\\d+)?\\s*px\\s*$"
+        }
+      ]
+    },
+    "viewSelector": {
+      "type": "string",
+      "description": "choropleth or pyramid with `views`: switch views with CSS from outside the SVG. A selector for an ANCESTOR of the <svg> with \"{id}\" in it, e.g. \"#map-block:has(input[value={id}]:checked)\" or \".show-{id}\"; from JS also a function (id, index) => selector. The emitted rules follow it instead of `data-view`: the first view shows when no selector matches. Tooltips are attributes and still need setView/bindViews (plotagents/views) to swap."
     },
     "borderColor": {
       "type": "string",
@@ -686,7 +732,7 @@
     },
     "views": {
       "type": "array",
-      "description": "choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView). Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
+      "description": "pyramid: several pyramids in one SVG on one frame and one value scale, e.g. one per census: [{ id, label, data, compareData?, ageUnknown?, ageBounds?, tooltip? }]; each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group, the spec-level `compareData` outline stays on top of all. Views cannot change the frame (width, height, title, perYear, percent, xDomain, ageMax, sides, colors, format…). choropleth: several readings (indicators, years) of ONE geometry in one SVG. Each view is a patch of the spec: { id (lowercase, digits, - or _), label?, value?, data?, format?, colorScale?, scale?, classes?, thresholds?, midpoint?, colors?, legendTitle?, tooltip?, highlight? (outlined in that view only), links? (that view's lines), markers? (that view's points, or false for none; hidden views' points cost only their lean markup; a view with no data and the first view's ground adds nothing to the regions) }. The first view is drawn as usual; every other view is baked as one class per region and a <style> keyed by the root's data-view attribute, with its legend, labels, lines and tooltips (data-vtip-<id>). Switching views is setting data-view (plotagents/views: setView), or a selector outside the SVG with `viewSelector`. Views cannot change the shapes, framing or frame (geo, key, fitTo, orientation, width, title…).",
       "items": {
         "type": "object",
         "properties": {
@@ -722,6 +768,38 @@
     "sprite": {
       "type": "string",
       "description": "choropleth: path of an outlines file written once with mapSprite(spec) (e.g. \"/maps/chile.svg\"). Each region becomes a <use href=\"file#id\"> through one transform that frames and turns it, so one cached file serves every page, width and framing; colors, classes, tooltips and links stay on the <use>. Points are still drawn inline. Paths and http(s) only, no #."
+    },
+    "only": {
+      "description": "Maps: draw only these regions (codes or names, matched like `key`); the rest of `geo` is not drawn and its data rows are not reported as unmatched. With `sprite`, the file's frame stays that of the whole geometry, so a region drawn alone still lands where it belongs.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "edgeLabels": {
+      "description": "choropleth/symbolmap (wide maps): a rail of names along one side of the map, outside the land: a tick at each place and its name. [{ at, label, key? }] or { data, at, label, key (field names), side (\"bottom\" default, \"top\", \"right\", \"left\"), max (how many names show), ticks (false: no ticks) }. `at` is a region key or [x, y] / [lon, lat]. Names are placed in list order (the first matters most); one that collides or passes `max` is written hidden (display=\"none\", class pa-edge-off) so page CSS can reveal it; each item is a <g class=\"pa-edge\" data-key>.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "object"
+        }
+      ]
+    },
+    "inlineSize": {
+      "type": "boolean",
+      "description": "false: leave `max-width:100%;height:auto` out of the root <svg> inline style, so page CSS sizes it without !important (width, height and viewBox stay). Default true."
     },
     "microstates": {
       "description": "Maps with ISO countries (geo: \"world\"): draw as a dot the states and territories too small to have an outline at this scale (Singapore, Malta, Bahrain, Hong Kong… 74 of them, matched by ISO-2, ISO-3 or name). true: only those with data; \"all\": every one. Dot radius: `pointRadius` (default 2.5).",
@@ -1025,6 +1103,68 @@
       "type": "string",
       "description": "pyramid: field with exactly two sides (e.g. sex)."
     },
+    "perYear": {
+      "type": "boolean",
+      "description": "pyramid: the age axis becomes years and each bar is as tall as its bracket is wide; its length is its value divided by the years it covers (people, or with `percent` the share of the population, per year of age). Brackets of different widths (quinquennial, decennial, 0-6 and 7-14…) and other censuses then compare and overlay. Brackets are read from the labels (\"0-4\", \"0 a 4\", \"80 y más\", \"80+\", \"menos de 1\", \"5\") or from `ageFrom`/`ageTo`."
+    },
+    "ageMax": {
+      "type": "number",
+      "description": "pyramid with `perYear`: top of the age axis in years (default 100, or the highest bracket end). An open bracket (\"80 y más\") is drawn hatched up to it and named."
+    },
+    "ageFrom": {
+      "type": "string",
+      "description": "pyramid: field with the first age of each bracket (instead of reading the label)."
+    },
+    "ageTo": {
+      "type": "string",
+      "description": "pyramid with `ageFrom`: field with each bracket's printed end, read by `ageBounds` (by default the last age included: 0 to 4 covers up to 5); empty = open bracket."
+    },
+    "ageEnd": {
+      "type": "string",
+      "description": "pyramid with `ageFrom`: field with each bracket's exclusive end, the start of the next one (0 to 5 covers up to 5; 0 to 1/12 is the first month). Wins over `ageTo` in rows where both are filled; empty = falls back to `ageTo`, or an open bracket."
+    },
+    "ageBounds": {
+      "type": "string",
+      "enum": [
+        "inclusive",
+        "touching",
+        "auto"
+      ],
+      "description": "pyramid: how the printed end of a bracket (label or `ageTo`) is read. \"inclusive\" (default): the last age included (\"0-4\" covers up to 5). \"touching\": the start of the next bracket, as in books that print \"de 7 a 15\", \"de 15 a 25\" (7 to 15 covers up to 15); a bracket with no end that is not the last ends where the next starts. \"auto\": inclusive, except where that would overlap the next bracket; there the end is the next start (mixed tables like \"menores de 1 año\", \"de 1 a 5\", \"de 6 a 9\"). With \"touching\" or \"auto\", brackets that still overlap stop with an error. A view can set its own. Labels may be in months (\"hasta 1 mes\", \"de 1 a 3 meses\", \"de 6 meses a 1 año\")."
+    },
+    "overflow": {
+      "type": "string",
+      "enum": [
+        "fit",
+        "mark"
+      ],
+      "description": "pyramid with `views` or `perYear`: \"fit\" (default) makes the value scale hold every bar. \"mark\": with `perYear`, brackets under one year (months) do not set the common scale; a bar beyond it is cut at the frame edge with an outward tip and its value written above (contiguous ones share one tip and the largest value; each tooltip says it is off the scale). A bar beyond a fixed `xDomain` is always cut and marked this way."
+    },
+    "ageUnknown": {
+      "description": "pyramid: age labels that mean unknown age (besides the ones recognized: \"ignorada\", \"sin dato\", \"unknown\"…). With `views` or `perYear` they are written apart under the pyramid, never spread over the brackets.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "compareData": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "pyramid: another count (same fields) drawn as a stepped outline over the bars, e.g. the latest census. With `views`, a spec-level one is a single outline on top of every view; one inside a view shows only in it."
+    },
+    "compareLabel": {
+      "type": "string",
+      "description": "pyramid: legend name of the `compareData` outline."
+    },
     "percent": {
       "type": "boolean",
       "description": "pyramid: show shares of the total population."
@@ -1267,6 +1407,14 @@
                   "domainLabel": {
                     "type": "string"
                   },
+                  "halo": {
+                    "type": "boolean",
+                    "description": "range: false drops the ring around the dot."
+                  },
+                  "outsideLabel": {
+                    "type": "string",
+                    "description": "range: how the tooltip says a value falls past a clipped end."
+                  },
                   "scale": {
                     "type": "string",
                     "enum": [
@@ -1445,6 +1593,88 @@
       "type": "number",
       "description": "dotplot: largest dot diameter in px (default 14)."
     },
+    "row": {
+      "type": "string",
+      "description": "ribbon: the field naming the row each part belongs to (default \"row\")."
+    },
+    "rows": {
+      "type": "array",
+      "description": "ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "breaks": {
+      "type": "array",
+      "description": "ribbon: a dashed line with its text before a row, [{ before: rowId, label }] (an event between two counts).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rowGap": {
+      "type": "number",
+      "description": "ribbon: px between rows."
+    },
+    "gap": {
+      "type": "number",
+      "description": "ribbon: px of slot between two parts (default 1.5)."
+    },
+    "detail": {
+      "type": "string",
+      "description": "ribbon: a field whose text (lines split by \\n) is added to each part's tooltip."
+    },
+    "partValue": {
+      "type": "string",
+      "enum": [
+        "value",
+        "share"
+      ],
+      "description": "ribbon: the figure written under a part's name when the row is tall enough: its value (default) or its share of the row."
+    },
+    "rowLabels": {
+      "type": "boolean",
+      "description": "ribbon: false drops the row names on the left."
+    },
+    "labelColor": {
+      "type": "string",
+      "description": "ribbon: color of the names written inside the parts (default: the surface color)."
+    },
     "min": {
       "anyOf": [
         {
@@ -1567,6 +1797,18 @@
     "clip": {
       "type": "boolean",
       "description": "rail: the scale is [min, max]; a value or reference past an end is a chevron at that end (it does not stretch the scale)."
+    },
+    "railWidth": {
+      "type": "number",
+      "description": "rail: thickness of the min–max line in px (default: 2 at 18 px tall, thinner on shorter rails)."
+    },
+    "halo": {
+      "type": "boolean",
+      "description": "rail (and table `range` columns): false drops the ring in the background colour around the dot and the value chevron."
+    },
+    "outsideLabel": {
+      "type": "string",
+      "description": "rail (and table `range` columns): how the tooltip says a value or reference falls past a clipped end (default \"fuera de la escala\" / \"beyond the scale\"), e.g. \"más allá de la comuna más alta\". Text or a field of the row."
     },
     "fallback": {
       "type": "string",
@@ -1919,7 +2161,7 @@
       ]
     },
     "xFormat": {
-      "description": "Format of x values when x is a measure (scatter, regplot, hist).",
+      "description": "Format of x values when x is a measure (scatter, regplot, hist). line on dates: \"year\" writes only the year (censuses with exact dates).",
       "anyOf": [
         {
           "type": "string",
@@ -2140,12 +2382,16 @@
     },
     "annotations": {
       "type": "array",
-      "description": "line/area: events on the x axis.",
+      "description": "line/area: events on the x axis. With `to`, a range (a war between two censuses): shaded from `x` to `to`, its label at the start and never truncated.",
       "items": {
         "type": "object",
         "properties": {
           "x": {},
+          "to": {},
           "label": {
+            "type": "string"
+          },
+          "color": {
             "type": "string"
           }
         }
@@ -2194,6 +2440,51 @@
         "linear",
         "smooth",
         "step"
+      ]
+    },
+    "connect": {
+      "type": "boolean",
+      "description": "line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses, nothing counted in between). No end labels by default; series go in the legend, and a `dashed` series is hollow."
+    },
+    "mark": {
+      "type": "string",
+      "enum": [
+        "dot",
+        "column"
+      ],
+      "description": "line with `connect: false`: each value is a dot (default) or a column of fixed width from zero (`\"column\"` implies `connect: false`; no log scale). Series that share an x stand side by side around it."
+    },
+    "barWidth": {
+      "type": "number",
+      "description": "line with `mark: \"column\"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch."
+    },
+    "spans": {
+      "description": "line: a label for each span between consecutive marks, under the x axis, with a bracket from mark to mark (a span average, not a value at any year). true or \"rate\": the average change per x unit (\"+12.300 al año\" on years and dates); \"change\": the whole difference; \"growth\": the compound average annual growth rate between the two counts, (b / a)^(1 / years) − 1, written \"+1,8 % al año\" (use exact dates as x, e.g. \"1895-11-28\", so the years between censuses are exact; a span with a non-positive end gets no label); or your own [{ from, to, label }] (\"\\n\" breaks lines). Computed on the first non-dashed series in focus. Labels wrap to two lines when the span is narrow and take the first free row (at most 2 rows on a phone, 3 otherwise); one that still does not fit keeps its bracket and tooltip but no text.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "rate",
+            "change",
+            "growth"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {},
+              "to": {},
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
       ]
     },
     "aggregate": {
@@ -2339,7 +2630,7 @@
       ]
     },
     "tooltip": {
-      "description": "What each mark says on hover, beyond its value. true keeps the default lines (on a dendrogram it also gives every join a card: height, leaves, weight, and the fields of its own row). A list of fields (\"Field: value\" lines from the mark's rows), or { title: field, fields: [field | { field, label, format }], text: field (pre-written text, may hold line breaks), replace: true (drop the default lines) }, or false. From JavaScript, also a function (d) => text | { title, lines }. A mark made of several rows shows a field only when they agree.",
+      "description": "What each mark says on hover, beyond its value. true keeps the default lines (on a dendrogram it also gives every join a card: height, leaves, weight, and the fields of its own row). A list of fields (\"Field: value\" lines from the mark's rows), or { title: field, fields: [field | { field, label, format }], text: field (pre-written text, may hold line breaks), replace: true (drop the default lines), omit: [\"Name\"] (drop only the default lines with that name) }, or false. Without a `title` the first line is the first in `data-tip`, and a host that reads \"heading\nlines\" (one reading `data-tip` itself) shows it as the heading. From JavaScript, also a function (d) => text | { title, lines }. A mark made of several rows shows a field only when they agree.",
       "anyOf": [
         {
           "type": "boolean"
@@ -2374,6 +2665,13 @@
             },
             "replace": {
               "type": "boolean"
+            },
+            "omit": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Default lines to drop, by name: \"Escala\" drops \"Escala: 0–40\" (the text before the colon, or the whole line); the rest stay. From JS also a RegExp."
             }
           }
         }
@@ -2580,7 +2878,25 @@
     },
     "radius": {
       "type": "number",
-      "description": "Point radius in px (scatter, regplot, strip, swarm)."
+      "description": "Point radius in px (scatter, regplot, strip, swarm). swarm: a starting value that shrinks until the widest cluster fits its band, unless `fixedRadius`."
+    },
+    "fixedRadius": {
+      "type": "boolean",
+      "description": "swarm: keep `radius` as given. Horizontal without `rowHeight` or `height`, the rows grow until the widest cluster fits; otherwise the dots that do not fit are pressed against the edge of their band and overlap."
+    },
+    "rowLine": {
+      "description": "box/violin/strip/swarm/point: a guide line along each category, across the value axis, behind the marks. true: solid; \"dashed\": dashed (2 3). Theme grid color.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "dashed"
+          ]
+        }
+      ]
     },
     "split": {
       "type": "boolean",
@@ -2670,7 +2986,7 @@
       "description": "heatmap: values above are drawn as plain empty cells and do not count for the color scale."
     },
     "midClass": {
-      "description": "heatmap with binned `colorScale.breaks` around 0: \"neutral\" draws the class that contains 0 in the theme's neutral tint, so near-zero cells are not painted; { color } gives that class this color instead (a skin patch can set it without replacing the theme).",
+      "description": "heatmap with binned `colorScale.breaks` around 0: \"neutral\" draws the class that contains 0 in the theme's neutral tint, so near-zero cells are not painted; { color } gives that class this color instead (a skin patch can set it without replacing the theme). `colorScale.colors` may then list one color per break (one fewer than the classes): the diverging colors without the middle one; the mid color is inserted at position k = the number of negative breaks (counted from the top with `reverse`). Needs 0 strictly inside the breaks and not a break itself.",
       "anyOf": [
         {
           "type": "string",
@@ -2697,7 +3013,15 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "heatmap with `xGroup` / `yGroup`: a color per group name. Each colored group gets a 3 px stripe of its color on the edge of its band that faces the grid, instead of the alternate tint."
+      "description": "heatmap with `xGroup` / `yGroup`: a color per group name. Each colored group gets a 3 px stripe of its color on the edge of its band that faces the grid, instead of the alternate tint (see `groupStripe`)."
+    },
+    "groupStripe": {
+      "type": "string",
+      "enum": [
+        "grid",
+        "labels"
+      ],
+      "description": "heatmap with `groupColors`: where the stripe goes. \"grid\" (default): on the group band, at its edge facing the grid. \"labels\": on the grid edge on the labels side, between the labels and the cells (over the grid with `xLabelPosition: \"top\"`; left of it for rows); the group band keeps only the names."
     },
     "emptyRow": {
       "type": "string",
@@ -2727,7 +3051,7 @@
         "top",
         "bottom"
       ],
-      "description": "heatmap: column labels under the grid (default) or over it."
+      "description": "heatmap: column labels under the grid (default) or over it. Horizontal box/violin/strip/swarm/point: the value axis (tick labels and its title) under the rows (default) or \"top\", over them; the chart keeps its height."
     },
     "yLabelPosition": {
       "type": "string",
@@ -2735,15 +3059,134 @@
         "left",
         "above"
       ],
-      "description": "Horizontal box/violin/strip/swarm/point: row names to the left of the axis (default) or \"above\" each row, so the value axis keeps the full width (a phone)."
+      "description": "Horizontal box/violin/strip/swarm/point: row names to the left of the axis (default) or \"above\" each row, so the value axis keeps the full width (a phone). In strip/swarm each row is a strip of `rowHeight` with its name on top and the dots under it, the name right above its highest dot. heatmap: \"above\" writes each row name over its row, across the full width (no row-label column)."
+    },
+    "rowLabelWidth": {
+      "type": "number",
+      "description": "heatmap: cap of the row-label column, in px (> 1) or as a fraction of the width (≤ 1). Default 0.3."
+    },
+    "groupLabels": {
+      "type": "boolean",
+      "description": "heatmap with xGroup / yGroup: false drops the band of group names (on a phone they read «Indus…»); `groupColors` stripes stay, on the grid edge next to the labels, with the group name in their tooltip."
+    },
+    "leanDots": {
+      "type": "boolean",
+      "description": "strip/swarm: lean dot markup. The dot style (fill, fill-opacity, ring) goes once on a <g class=\"pa-dots\"> per run of same-styled dots, and each dot carries only cx/cy (1 decimal), r and its tooltip; with skins, the color variable also goes once on the group (~50% fewer bytes). Dots have no stroke of their own, so a page rule styles the hover ring (`.pa-dots .pa-m:hover { stroke: … }`; the chart ships one in currentColor). Above 1,500 dots the dense layer applies as always."
+    },
+    "subWidth": {
+      "type": "string",
+      "enum": [
+        "label",
+        "full"
+      ],
+      "description": "dendrogram with `sub` and `size` (horizontal): \"label\" (default) fits `sub` lines into the names column, which widens to hold them; \"full\" lets them run under the size column too (the bar and count move up to the name line), so a narrow layout keeps both."
+    },
+    "baseline": {
+      "type": "number",
+      "description": "bar: bars diverge from this value instead of 0 (an index with Chile = 100: `baseline: 100`). Axis, labels, tooltips and refLines stay in the original scale (112, not +12); a line marks the base. Ignored when stacked. Pick a round base: ticks are counted from it."
+    },
+    "baselineLabel": {
+      "description": "bar with `baseline`: the name written on the base line (\"Chile\" → \"Chile · 100\"); false drops the line.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "stackGap": {
+      "type": "number",
+      "description": "Stacked bar/column: px between stacked segments (default 2; 0 joins them: with many series the gaps wash out thin segments)."
     },
     "clamp": {
-      "type": "boolean",
-      "description": "strip/swarm/box/violin/point with a value domain (`xDomain` horizontal, `yDomain` vertical): values outside are drawn on its edge, and the edge tick says so (\"≤ 0,01%\", \"≥ 100%\") when some value lies beyond. On a log axis it also lets 0 sit on the low edge."
+      "description": "strip/swarm/box/violin/point with a value domain (`xDomain` horizontal, `yDomain` vertical): values outside are drawn on its edge, and the edge tick says so (\"≤ 0,01%\", \"≥ 100%\") when some value lies beyond; \"always\" marks both edge ticks even when nothing lies beyond. On a log axis it also lets 0 sit on the low edge.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "always"
+          ]
+        }
+      ]
+    },
+    "tickFormat": {
+      "description": "dendrogram: format of the height-axis ticks, apart from `format` (tooltips). Also read as `xFormat` (horizontal) or `yFormat` (vertical). Default: `format`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "number",
+            "compact",
+            "percent",
+            "currency",
+            "integer"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "number",
+                "compact",
+                "percent",
+                "currency",
+                "integer"
+              ]
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "suffix": {
+              "type": "string"
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "currency": {
+              "type": "string"
+            },
+            "scale": {
+              "type": "number"
+            }
+          }
+        }
+      ]
     },
     "labelWidth": {
-      "type": "number",
-      "description": "network: widest node label in px before it is truncated (default 150). dendrogram: widest names column in px (default 30% of the width horizontal, 120 px vertical)."
+      "description": "network: widest node label in px before it is truncated (default 150). dendrogram: widest names column in px (default 30% of the width horizontal, 120 px vertical). sankey: cap of each end label column, in px (> 1) or as a fraction of the width (≤ 1), one number for both sides or [left, right] / { left, right } (default 0.22).",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "object",
+          "properties": {
+            "left": {
+              "type": "number"
+            },
+            "right": {
+              "type": "number"
+            }
+          }
+        }
+      ]
     },
     "treeWidth": {
       "type": "number",
@@ -2822,14 +3265,24 @@
       "description": "heatmap: group consecutive rows; bar/strip: same as xGroup on a horizontal chart."
     },
     "xTicks": {
-      "type": "object",
-      "properties": {
-        "every": {
-          "type": "integer",
-          "minimum": 1
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "every": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "string",
+          "enum": [
+            "data"
+          ]
         }
-      },
-      "description": "heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide."
+      ],
+      "description": "heatmap/bar/strip: label every Nth category of the horizontal axis ({ every: 5 }); labels are still thinned further if they collide. line: \"data\" puts a tick at every x that holds a value (the census years) instead of round steps."
     },
     "yTicks": {
       "type": "object",
@@ -2934,6 +3387,23 @@
       },
       "description": "Pin colors to entities: { \"Biobío\": \"#3A47B8\" }. Any color may be a CSS variable with a fallback, \"var(--accent, #3A47B8)\": the page decides it, the fallback is used for contrast and tints."
     },
+    "bare": {
+      "description": "A light SVG for tiny chrome-less marks repeated in an HTML page that already says what they are (rail, spark; any type works): no <style> block (a type's own functional CSS stays), aria-hidden=\"true\" with no role, <title> or <desc>, no empty groups, no background unless `background: true`, no data-pa-* attributes (no runtime), no inline max-width, font-family only when there is text. Colours that are CSS variables are written once, as style=\"fill:var(--x, #fallback)\", without the presentation attribute. With `skins`, a var() of the page in every skin needs no skin rules; colours that change between skins become content-named variables on the class \"pa-skins\", whose rules go in a <style> of each SVG or, with { skinCSS: false }, once in the page from skinCSS(specs). For HTML pages: SVG files and rasterizers that ignore CSS should not use it.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "skinCSS": {
+              "type": "boolean",
+              "description": "false: no skin rules inside the SVG; write skinCSS(specs) once in the page."
+            }
+          }
+        }
+      ]
+    },
     "skins": {
       "type": "array",
       "description": "Several color sets in one SVG; page CSS picks which one shows. Each item patches the colors of the spec (theme, palette, ramp, colorScale, colors). The first is the default (written in the attributes); every other one needs `when`, the CSS selector of an ancestor under which it applies (e.g. \"html.dark\"). Geometry and text must not change between skins.",
@@ -2999,7 +3469,7 @@
       ]
     },
     "colorScale": {
-      "description": "Continuous color scale (heatmap, choropleth, treemap change, pointmap values): any matplotlib colormap name, case-insensitive, `_r` reverses (\"viridis\", \"plasma\", \"inferno\", \"magma\", \"cividis\", \"Blues\", \"Greens\", \"YlOrRd\", \"RdBu\", \"coolwarm\", \"Spectral\", \"turbo\", \"twilight\"…); diverging names imply a diverging scale. Or a list of hex colors, or { name | colors, reverse, mid }. Aliases: cmap, colormap. Qualitative palettes (tab10…) go in `palette`; avoid rainbow maps (jet, hsv).",
+      "description": "Continuous color scale (heatmap, choropleth, treemap change, pointmap values): any matplotlib colormap name, case-insensitive, `_r` reverses (\"viridis\", \"plasma\", \"inferno\", \"magma\", \"cividis\", \"Blues\", \"Greens\", \"YlOrRd\", \"RdBu\", \"coolwarm\", \"Spectral\", \"turbo\", \"twilight\"…); diverging names imply a diverging scale. Or a list of colors (hex, rgb()/rgba() without the alpha, or CSS names), or { name | colors, reverse, mid }. Aliases: cmap, colormap. Qualitative palettes (tab10…) go in `palette`; avoid rainbow maps (jet, hsv).",
       "anyOf": [
         {
           "type": "string"
@@ -3035,7 +3505,7 @@
               "items": {
                 "type": "number"
               },
-              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped."
+              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped. `breaks: []` with one color is a single class."
             },
             "closed": {
               "type": "string",
@@ -3086,7 +3556,7 @@
               "items": {
                 "type": "number"
               },
-              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped."
+              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped. `breaks: []` with one color is a single class."
             },
             "closed": {
               "type": "string",
@@ -3137,7 +3607,7 @@
               "items": {
                 "type": "number"
               },
-              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped."
+              "description": "Class breaks, ascending: discrete classes instead of a gradient (heatmap, choropleth, treemap change). `colors` needs breaks.length + 1 entries (or give `name` and it is sampled). The legend becomes a stepped key. Repeated breaks (quantiles of tied data) are merged, with the color of the empty class between them dropped. `breaks: []` with one color is a single class."
             },
             "closed": {
               "type": "string",

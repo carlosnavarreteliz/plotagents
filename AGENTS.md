@@ -23,10 +23,11 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Count rows per category | `countplot` | `x` |
 | Mean per category with a CI | `barplot` or `point` | `x`, `y`, `hue?` |
 | Change over time | `line` | `x` date (`"2024-03"`) or year, `y`, `series?`; `ci: true` with several observations per x |
+| Counts at irregular dates (censuses) | `line` + `connect: false` | dots, or `mark: "column"` (+ `barWidth`), at their true x with no line between; `xTicks: "data"`, `spans: true` (average change per year of each span) or `"growth"` (compound annual rate; exact dates + `xFormat: "year"`) |
 | A project plan or schedule | `gantt` | `task`, `start`, `end` (or `duration`), `group?`, `progress?`, `dependsOn?`, `today?`, `collapsed?` |
 | Volume over time | `area` | like `line`; stacks with `series` |
 | The shape of a series in a table cell | `spark` | `x`, `y`, `width`/`height` any size (e.g. 108×26), `fill?`, `series?` |
-| One row of a distribution in a table cell | `rail` | `value`, `min`, `max`, `band?: [lo, hi]`, `median?`, `refs?: [{ field \| value, label }]`, `clip?` / `domain?` (past an end → chevron); 160×18 by default |
+| One row of a distribution in a table cell | `rail` | `value`, `min`, `max`, `band?: [lo, hi]`, `median?`, `refs?: [{ field \| value, label }]`, `clip?` / `domain?` (past an end → chevron); 160×18 by default; `bare: true` when a page repeats it in every row |
 | Who passed whom over time | `bump` (`slope` for first vs last) | `x` period, `y` value (or `rank`), `series`, `top?`, `ends?: "first-last"` |
 | Measures on different scales | `line` + `index: true`, or `facet` | **there is no dual axis** |
 | Exponential growth | `line` + `yScale: "log"` | |
@@ -48,6 +49,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Who is connected to whom | `network` | edges `from`, `to`, `value?`; `nodes?` with `group`; `layout?` |
 | Exchanges between a few groups | `chord` | `from`, `to`, `value` |
 | Age structure | `pyramid` | `age`, `sex`, `value` |
+| Age structure census by census | `pyramid` + `views` + `perYear: true` | one view per census (`{ id, label, data }`), irregular brackets per year of age (`ageBounds: "touching" | "auto"` or `ageEnd` for books whose brackets touch; `overflow: "mark"` so month brackets do not set the scale), `compareData` outline on top, `viewSelector` for CSS-only switching |
 | A process with decisions | `flowchart` | `nodes` (`type`, `lane`), `edges` (`label`) |
 | Flows between stages | `sankey` | `from`, `to`, `value` |
 | One or more numbers | `kpi` | `items: [{ label, value, delta, period, trend, target, good }]` |
@@ -73,7 +75,8 @@ seaborn names work (`histplot`, `kdeplot`, `boxplot`, `violinplot`, `lmplot`, `s
 - `font: "Poppins"` and `textScale: 1.5` (presentation mode); `configure({ font, textScale })` sets them for every chart.
 - `network` + `focus: "node id"`: center a node and highlight its neighbors.
 - Your own map: `geo: <GeoJSON or TopoJSON>`; the matching property is found for you (`featureKey` to force it). Add `markers: [{ lon, lat, label }]`, `layers: [{ geo, label }]` for rivers or routes, and `fitTo: ["Biobío"]` or a `[lonMin, latMin, lonMax, latMax]` box to zoom.
-- Maps for a static site: `geo: { paths: { id: "M…Z" } }` takes outlines already projected (no projection runs); `views: [{ id, label, value }, …]` bakes several readings of one geometry into one SVG (switch with `data-view`, `plotagents/views`); `pathPrecision: 1, simplify: 0.5` shrink the paths; `fitTo: "mainland"` drops far islands; `microstates: true` draws Singapore or Malta as dots; world countries match by ISO-2 too.
+- Maps for a static site: `geo: { paths: { id: "M…Z" } }` takes outlines already projected (no projection runs); `views: [{ id, label, value }, …]` bakes several readings of one geometry into one SVG (switch with `data-view`, `plotagents/views`, or with CSS alone: `viewSelector: "#block:has(input[value={id}]:checked)"`); `highlight` + `highlightMode: "outline"` outlines without dimming, `highlightColor`/`highlightWidth` style the ring; `fitPadding: 0.01` tightens `fitTo`; `ariaLabel` names an untitled map for screen readers; `pathPrecision: 1, simplify: 0.5` shrink the paths; `fitTo: "mainland"` drops far islands; `microstates: true` draws Singapore or Malta as dots; world countries match by ISO-2 too.
+- Thousands of map dots: `markers` are lean (border, opacity and color on the group or one class per color); `stroke: false`, `opacity`, `minRadius`, `precision: 1` and a `tooltip` of their own shrink them further. `views[].markers` gives each view its own points (CSS switches them with the view); `only: [ids]` draws some regions of a `sprite` in the whole file's frame; `links.ends: { radius: [min, max], skip }` sizes or drops end dots; `edgeLabels: [{ at, label }]` writes names along an edge, outside the land; `inlineSize: false` lets page CSS size the SVG.
 - `gantt`: day `end` dates are inclusive; a row without `end` is a milestone. Always set `today` on a live plan. `collapsed: ["Phase 2"]` (or `true`) folds phases into one summary bar; in the browser a click on a phase toggles it.
 - `network` + `layout: "force" | "circular" | "radial" | "concentric" | "clusters" | "tree" | "grid"` picks the placement; `curveness: 0` straightens edges.
 - `pointmap` draws on OpenStreetMap tiles by default (`tiles: "esri-gray"`, `"mapbox-light"` + `tilesKey`, or your own `{ url, attribution }`). Tiles load only when the SVG is inline or in `toHTML`, not inside `<img>`.

@@ -6,7 +6,7 @@ export type ChartType =
   | 'box' | 'violin' | 'strip' | 'swarm' | 'point' | 'radar'
   | 'treemap' | 'sunburst' | 'donut' | 'pie' | 'heatmap' | 'sankey' | 'kpi'
   | 'network' | 'chord' | 'pyramid' | 'flowchart' | 'gantt' | 'wordcloud' | 'choropleth' | 'symbolmap' | 'pointmap' | 'table' | 'corr' | 'pairplot'
-  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail'
+  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail' | 'ribbon'
   // Aliases (seaborn and others)
   | 'barplot' | 'countplot' | 'lineplot' | 'scatterplot' | 'histplot' | 'kdeplot' | 'ecdfplot'
   | 'lmplot' | 'boxplot' | 'violinplot' | 'stripplot' | 'swarmplot' | 'beeswarm' | 'pointplot' | 'spider'
@@ -54,6 +54,10 @@ export interface TableColumn {
   domainLabel?: string;
   /** range: one scale for the column (default) or one per row. */
   scale?: 'shared' | 'row';
+  /** range: false drops the ring around the dot. */
+  halo?: boolean;
+  /** range: how the tooltip says a value falls past a clipped end. */
+  outsideLabel?: string;
   /** number/bar/heat/delta/range: one format per row — a field holding each row's format, or (value, row) => text. Range rails go per row; no total. */
   formatBy?: string | ((value: number, row: Record<string, unknown>) => string);
   align?: 'left' | 'right' | 'center';
@@ -119,7 +123,10 @@ export interface RefLine {
   /** dotplot: dash the line: true (3 3) or an SVG dash pattern ("4 2"). */
   dash?: boolean | string;
 }
-export interface Annotation { x: string | number | Date; label?: string }
+/** An event at `x`, or with `to` a range from `x` to `to` (shaded, its label at the start, never truncated). */
+export interface Annotation { x: string | number | Date; to?: string | number | Date; label?: string; color?: string }
+/** line `spans`: a label for the span between two marks (a span average, not a value at any year). "\n" breaks lines. */
+export interface Span { from: string | number; to: string | number; label: string }
 
 export interface Theme {
   name: string;
@@ -162,6 +169,7 @@ export type ThemeInput = 'papel' | 'noche' | 'light' | 'dark' | (string & {}) | 
  * `breaks` (ascending) turns the scale into discrete classes: `colors` needs breaks.length + 1 entries, or give `name` and it is sampled.
  * Repeated breaks are merged (the empty class between them and its color drop out). `closed`: "left" (default) puts a value equal to a
  * break in the class above (breaks[i−1] ≤ v < breaks[i]); "right" in the class below (breaks[i−1] < v ≤ breaks[i]).
+ * `breaks: []` with one color is a single class.
  */
 export type ColorScale = string | string[] | { name?: string; colors?: string[]; reverse?: boolean; mid?: number; breaks?: number[]; closed?: 'left' | 'right' };
 export type LegendPosition = 'top' | 'bottom' | 'left' | 'right';
@@ -188,6 +196,8 @@ export interface TooltipSpec {
   text?: string;
   /** Drop the default lines. */
   replace?: boolean;
+  /** Drop only these default lines, by name: "Escala" drops "Escala: 0–40" (the text before the colon, or the whole line). */
+  omit?: Array<string | RegExp>;
 }
 export interface TooltipContext { title: string; lines: string[]; rows: Row[]; row?: Row; match?: Record<string, unknown> }
 export interface XBand { from: string | number; to?: string | number; label?: string; color?: string }
@@ -199,6 +209,23 @@ export interface PathsGeo {
   points?: Record<string, [number, number]>;
   /** Display names (a [name, …] array uses the first). */
   names?: Record<string, string | string[]>;
+}
+
+/** One pyramid of a multi-view pyramid (e.g. one census): its own rows on the shared frame and value scale. */
+export interface PyramidView {
+  /** Goes in data-view: lowercase letters, digits, "-" or "_" (default: the index). */
+  id?: string;
+  label?: string;
+  data?: Row[];
+  /** An outline shown only in this view (the spec-level one stays on top of every view). */
+  compareData?: Row[];
+  ageUnknown?: string | string[];
+  /** How this view's printed ends are read, when its book uses another convention. */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
+  tooltip?: Spec['tooltip'];
+  age?: string;
+  sex?: string;
+  value?: string;
 }
 
 /** One reading of a multi-view choropleth: a patch of the spec over the same shapes. */
@@ -221,14 +248,95 @@ export interface MapView {
   missing?: 'hatch' | 'plain' | 'context';
   /** Outlined in this view only. */
   highlight?: string | string[];
+  /** This view's outline color and width (default the spec's, or the theme ink at 1.5 px). */
+  highlightColor?: string;
+  highlightWidth?: number;
   /** This view's lines (replace the spec's). */
   links?: Spec['links'];
+  /** This view's points (replace the spec's); false: none in this view. */
+  markers?: Spec['markers'] | false;
 }
+
+/** Maps: points on top. Dots are lean: border and opacity on the group, one class per color. */
+export interface MapMarkers {
+  data: Row[];
+  lon?: string; lat?: string; label?: string;
+  /** Field with a size: area-proportional circles. */
+  size?: string;
+  /** A color, or a field with one per row (a CSS var with fallback works). */
+  color?: string;
+  /** Field written as data-key (default key, id, code, else the label). */
+  key?: string;
+  /** Legend key with this name (in the marker color). */
+  legend?: string;
+  /** Radius without a size field (default 4.5). */
+  radius?: number;
+  /** Radius of the largest dot of a size field (default 14). */
+  maxRadius?: number;
+  /** Radius of the smallest dot of a size field (default 3). */
+  minRadius?: number;
+  /** false: no text labels next to the dots. */
+  labels?: boolean;
+  /** Dot border: false for none, or a color (default the background). */
+  stroke?: false | string;
+  /** Border width in px (default 1.5). */
+  strokeWidth?: number;
+  /** Fill opacity of every dot (default 0.8 on dots over 6 px, else 1). */
+  opacity?: number;
+  /** Decimals of cx, cy and r (default `pathPrecision`, else 2). */
+  precision?: 0 | 1 | 2 | 3;
+  /** Margin in px kept at the map edge for a dot and its label (default 12). */
+  inset?: number;
+  /** The dot's tooltip, like the chart `tooltip`, over the marker row (title: its label; line: its size). */
+  tooltip?: Spec['tooltip'];
+  /** Number format of the size in the tooltip (default the map's `format`). */
+  format?: Format;
+}
+
+/** Maps: a rail of names along one side, outside the land. */
+export interface EdgeLabel {
+  /** A region key, or a point [x, y] / [lon, lat]. */
+  at: string | number | [number, number];
+  label: string;
+  /** data-key of its <g class="pa-edge"> (default `at` when it is a key). */
+  key?: string;
+}
+
+/** A line end: a region key (same matching as `key`) or a point [lon, lat] ([x, y] on already-projected geometry). */
+export type MapLinkEnd = string | [number, number];
+/** Maps: lines between places. A line is a relation, not a route: curved, one color, no arrowheads, width by value. */
+export type MapLinks = Array<{ from: MapLinkEnd; to: MapLinkEnd; value?: number }> | {
+  data: Row[]; from?: string; to?: string; value?: string; color?: string; curveness?: number;
+  /** [min, max] stroke width in px (default [0.75, 6]). */
+  width?: [number, number];
+  /** "linear" (default): width ∝ value / max; "sqrt": ∝ its square root, so small flows stay visible. */
+  widthScale?: 'linear' | 'sqrt';
+  opacity?: number; label?: string;
+  /** Fields with the name of each end in the line's tooltip (a point end is otherwise named by its coordinates). */
+  fromLabel?: string; toLabel?: string;
+  /** Number format of the line's tooltip (default the map's `format`). */
+  format?: Format;
+  /**
+   * A dot at each place a line joins (true: radius 2.5). `radius: [min, max]` sizes it by the sum of the lines meeting there
+   * (area-proportional with `scale: "sqrt"`, default; or "linear"); `skip`: keys left without a dot; `skipPoints`: point regions too.
+   */
+  ends?: boolean | { radius?: number | [number, number]; scale?: 'sqrt' | 'linear'; skip?: string | string[]; skipPoints?: boolean };
+};
 
 export interface Spec {
   type?: ChartType;
   data?: Table | Record<string, number>;
   title?: string;
+  /** Accessible name (the `aria-label`) without drawing a title; default `title`, else the chart type. */
+  ariaLabel?: string;
+  /** false: leave max-width:100% and height:auto out of the root <svg> inline style, so page CSS sizes it without !important. */
+  inlineSize?: boolean;
+  /**
+   * Base of the SVG's internal ids (aria description, clip paths, gradients, hatch patterns, markers; maps: clip, no-data pattern):
+   * each becomes "<idPrefix>-<kind>". Without it, ids carry a hash of what the chart draws (colors left out, so skins keep them),
+   * so two charts that draw differently never share one. Set it when one chart appears twice on a page.
+   */
+  idPrefix?: string;
   subtitle?: string;
   source?: string;
   x?: string;
@@ -242,16 +350,27 @@ export interface Spec {
   path?: string[];
   /** Bubble size field. network: node weight (field of `nodes`). dendrogram: each leaf's weight (bar + figure; joins add up). */
   size?: string;
-  /** dendrogram (rows input): a second line under each leaf name. */
+  /** dendrogram (rows input): a second line under each leaf name; "\n" in the value splits it into several lines (rows grow to fit). */
   sub?: string;
+  /** dendrogram with `sub` and `size`: "label" (default) fits `sub` into the names column; "full" runs it under the size column too (bar and count move to the name line). */
+  subWidth?: 'label' | 'full';
   from?: string;
   to?: string;
   items?: KpiItem[];
   format?: Format;
+  /** x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year. dendrogram (horizontal): the height-axis ticks, like `tickFormat`. */
   xFormat?: Format;
+  /** dendrogram: format of the height-axis ticks, apart from `format` (tooltips). Default: `format`. */
+  tickFormat?: Format;
   /** Axis ticks of the value axis (line, area, bar), apart from `format` (labels, tooltips). Default: `format`. */
   yFormat?: Format;
   stack?: boolean | 'percent';
+  /** Stacked bar/column: px between stacked segments (default 2; 0 joins them). */
+  stackGap?: number;
+  /** bar: bars diverge from this value instead of 0 (`baseline: 100` for an index with Chile = 100). Axis, labels, tooltips and refLines stay in the original scale; a line marks the base. Ignored when stacked. */
+  baseline?: number;
+  /** bar with `baseline`: the name on the base line ("Chile" → "Chile · 100"); false drops the line. */
+  baselineLabel?: string | false;
   horizontal?: boolean;
   sort?: 'desc' | 'asc' | 'none' | 'alpha' | 'start';
   top?: number;
@@ -268,6 +387,14 @@ export interface Spec {
   annotations?: Annotation[];
   index?: boolean;
   curve?: 'linear' | 'smooth' | 'step';
+  /** line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses). No end labels by default; a `dashed` series is hollow. */
+  connect?: boolean;
+  /** line with `connect: false`: a dot (default) or a column of fixed width from zero ("column" implies `connect: false`; no log scale). Series that share an x stand side by side around it. */
+  mark?: 'dot' | 'column';
+  /** line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch. */
+  barWidth?: number;
+  /** line: a label per span between consecutive marks, under the x axis with a bracket from mark to mark. true / "rate": average change per x unit ("a year" on years and dates); "change": the whole difference; "growth": compound average annual growth, (b / a)^(1 / years) − 1, "+1,8 % al año" (exact dates as x); or your own spans. At most 2 rows of labels on a phone, 3 otherwise; one that fits nowhere keeps its bracket and tooltip. Computed on the first non-dashed series in focus. */
+  spans?: boolean | 'rate' | 'change' | 'growth' | Span[];
   zero?: boolean;
   /** box: overlay observations. line: markers on every point, or only on the series named (list or { series: true }). */
   points?: boolean | string[] | Record<string, boolean>;
@@ -315,6 +442,13 @@ export interface Spec {
   colors?: Record<string, string>;
   /** Several color sets in one SVG, chosen by page CSS. The first is the default; the rest need `when` (a CSS selector of an ancestor). */
   skins?: Skin[] | null;
+  /**
+   * A light SVG for tiny chrome-less marks repeated in an HTML page that already says what they are (rail, spark):
+   * no <style>, aria-hidden, no <title>/<desc>, no empty groups, background or data-pa-*, no inline max-width.
+   * A var() colour is written once (style="fill:var(--x, #fb)"). With skins, colours that change between skins
+   * live in content-named variables on `.pa-skins`; `{ skinCSS: false }` leaves their rules to skinCSS(specs), once per page.
+   */
+  bare?: boolean | { skinCSS?: boolean };
   theme?: ThemeInput;
   /** A palette family ("cdia"; minimal 5-color "arcilla", "nordico", "tinta": categorical + matching ramps, light and dark), a palette name ("okabe-ito", "tab10", "Set2"…, or any colormap, sampled) or a list of colors. */
   palette?: PaletteFamily | (string & {}) | string[];
@@ -419,18 +553,40 @@ export interface Spec {
   /** Zoom to regions, a [lonMin, latMin, lonMax, latMax] box, or "markers". */
   fitTo?: 'mainland' | 'markers' | string | string[] | [number, number, number, number];
   /** Maps: lines between places (region keys or [lon, lat]); width ∝ value, one color, no arrowheads. */
-  links?: Array<{ from: string | [number, number]; to: string | [number, number]; value?: number }> | { data: Row[]; from?: string; to?: string; value?: string; color?: string; curveness?: number; width?: [number, number]; opacity?: number; label?: string };
+  links?: MapLinks;
+  /** Maps with `fitTo`: margin around what is framed. A fraction of the framed extent on each side (default 0.06; 0 = flush) or pixels ("12px"). */
+  fitPadding?: number | `${number}px`;
+  /** Maps with `highlight`: "dim" (default) outlines it and draws the rest at half opacity; "outline" only outlines it. */
+  highlightMode?: 'dim' | 'outline';
+  /** Maps: outline color of highlighted regions (default the theme ink; CSS var with fallback, skins and views welcome). */
+  highlightColor?: string;
+  /** Maps: outline width of highlighted regions, in px (default 1.5). */
+  highlightWidth?: number;
   /** Maps: turn the projected map clockwise (labels stay upright). -90 puts north on the left. */
   rotate?: 90 | -90 | 180 | 270;
   /** Maps: "landscape" lays a tall territory on its side (north left); "portrait" stands a wide one up. bar: "horizontal" | "vertical". dendrogram: root left ("horizontal", default) or on top ("vertical"). */
   orientation?: 'landscape' | 'portrait' | 'horizontal' | 'vertical';
-  markers?: Array<{ lon: number; lat: number; label?: string; value?: number; color?: string }> | { data: Row[]; lon?: string; lat?: string; label?: string; size?: string; color?: string; legend?: string; maxRadius?: number; radius?: number; labels?: boolean };
+  markers?: Array<{ lon: number; lat: number; label?: string; value?: number; color?: string }> | MapMarkers;
+  /** Maps: draw only these regions (codes or names); with `sprite`, framed in the whole file's coordinates. */
+  only?: string | string[];
+  /** Wide maps: a rail of names along one side, outside the land; hidden ones (collision, past `max`) stay in the SVG with display="none". */
+  edgeLabels?: EdgeLabel[] | { data: Row[]; at?: string; label?: string; key?: string; side?: 'bottom' | 'top' | 'right' | 'left'; max?: number; ticks?: boolean };
   layers?: Array<{ geo: object | string; label?: string; stroke?: string; width?: number; fill?: string; dash?: boolean | string; opacity?: number; below?: boolean; object?: string }>;
   borderColor?: string;
   borderWidth?: number;
   pointRadius?: number;
-  /** choropleth: several readings of one geometry in one SVG; switch with `data-view` on the root (plotagents/views). */
-  views?: MapView[];
+  /**
+   * choropleth: several readings of one geometry in one SVG. pyramid: several pyramids (one per census) on one frame and value scale,
+   * each in its own `.pv<i>` group; the spec-level `compareData` outline stays on top. Switch with `data-view` on the root
+   * (plotagents/views) or `viewSelector`.
+   */
+  views?: MapView[] | PyramidView[];
+  /**
+   * choropleth or pyramid with `views`: CSS-only switching from outside the SVG. The selector of an ANCESTOR of the <svg> under which a view shows,
+   * with "{id}" (e.g. "#block:has(input[value={id}]:checked)"), or a function (id, index) => selector. The rules then follow it instead
+   * of `data-view`; the first view shows when none matches. Tooltips (attributes) still need setView/bindViews to swap.
+   */
+  viewSelector?: string | ((id: string, index: number) => string);
   /** Maps: decimals of path coordinates in px; setting it (or `simplify`) writes compact relative paths. sankey: decimals of the link paths (default 2). */
   pathPrecision?: 0 | 1 | 2 | 3;
   /** Maps: on-screen simplification tolerance in px (Douglas–Peucker); 0.3–1 is invisible. */
@@ -457,9 +613,12 @@ export interface Spec {
   maxRadius?: number;
   /** network: smallest node radius in px (default 2.5). */
   minRadius?: number;
-  /** network: widest node label in px before truncating (default 150). dendrogram: widest names column in px (default 30% of the width; 120 px vertical). */
-  labelWidth?: number;
-  /** dendrogram (horizontal): width of the tree in px; the names take the rest. */
+  /**
+   * network: widest node label in px before truncating (default 150). dendrogram: widest names column in px (default 30% of the width; 120 px vertical).
+   * sankey: cap of each end label column, px (> 1) or fraction of the width (≤ 1); one for both sides, [left, right] or { left, right } (default 0.22).
+   */
+  labelWidth?: number | [number, number] | { left?: number; right?: number };
+  /** dendrogram (horizontal): width of the tree in px; the names take the rest. The height axis shows as many ticks (up to 4) as fit. */
   treeWidth?: number;
   /** network: false writes no tooltip on edges (also off with `tooltip: false`). */
   edgeTip?: boolean;
@@ -483,6 +642,24 @@ export interface Spec {
   /** pyramid */
   age?: string;
   sex?: string;
+  /** pyramid: age axis in years; each bar as tall as its bracket and as long as its value per year of age (with `percent`, % of the population per year of age). Irregular brackets and other censuses then compare. */
+  perYear?: boolean;
+  /** pyramid with `perYear`: top of the age axis (default 100 or the highest bracket end); an open bracket is drawn hatched up to it. */
+  ageMax?: number;
+  /** pyramid: fields with each bracket's first and last age (inclusive; empty `ageTo` = open), instead of reading the labels. */
+  ageFrom?: string;
+  /** pyramid: field with each bracket's printed end, read by `ageBounds` (default: last age included). */
+  ageTo?: string;
+  /** pyramid: field with each bracket's exclusive end (the next bracket's start); wins over `ageTo` where filled. */
+  ageEnd?: string;
+  /** pyramid: how a printed end (label or `ageTo`) is read: "inclusive" (default, "0-4" covers up to 5), "touching" (the next bracket's start: "de 7 a 15", "de 15 a 25") or "auto" (inclusive unless it would overlap the next bracket). */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
+  /** pyramid with `views` or `perYear`: "fit" (default) scales to every bar; "mark" lets brackets under one year exceed the common scale, cut at the edge with a tip and their value. Bars beyond a fixed `xDomain` are always marked. */
+  overflow?: 'fit' | 'mark';
+  /** pyramid: labels that mean unknown age, besides the recognized ones ("ignorada", "sin dato", "unknown"…); written apart, never spread. */
+  ageUnknown?: string | string[];
+  /** pyramid: legend name of the `compareData` outline. */
+  compareLabel?: string;
   percent?: boolean;
   /** pointmap: tile basemap with lat/lon dots. */
   lat?: string;
@@ -518,7 +695,12 @@ export interface Spec {
   cumulative?: boolean;
   rug?: boolean;
   complementary?: boolean;
+  /** Point radius in px. swarm: a starting value that shrinks to fit the band, unless `fixedRadius`. */
   radius?: number;
+  /** swarm: keep `radius`. Horizontal without `rowHeight`/`height` the rows grow to fit; otherwise the dots that do not fit press against the band edge and overlap. */
+  fixedRadius?: boolean;
+  /** box/violin/strip/swarm/point: a guide line along each category behind the marks; "dashed" = 2 3. */
+  rowLine?: boolean | 'dashed';
   endLabels?: boolean;
   /** treemap/sunburst */
   showValues?: boolean;
@@ -528,12 +710,22 @@ export interface Spec {
   /** heatmap: values below `floor` / above `ceiling` are plain empty cells (value kept in the tooltip) and leave the color scale. */
   floor?: number;
   ceiling?: number;
-  /** heatmap + binned breaks around 0: the class containing 0 takes the neutral tint ("neutral") or the color given ({ color }). */
+  /**
+   * heatmap + binned breaks around 0: the class containing 0 takes the neutral tint ("neutral") or the color given ({ color }).
+   * `colorScale.colors` may then have one color per break (the diverging colors without the middle one): the mid color is
+   * inserted at position k = number of negative breaks (from the top with `reverse`). 0 must lie strictly inside the breaks.
+   */
   midClass?: 'neutral' | { color: string };
   /** heatmap: a title in the empty corner where row and column labels meet ("born in ↓ / lives in →"); "\n" breaks lines. */
   cornerLabel?: string;
-  /** heatmap with xGroup / yGroup: a color per group name, drawn as a 3 px stripe on the band edge facing the grid. */
+  /** heatmap with xGroup / yGroup: a color per group name, drawn as a 3 px stripe on the band edge facing the grid (see `groupStripe`). */
   groupColors?: Record<string, string>;
+  /** heatmap with `groupColors`: stripe on the group band ("grid", default) or on the grid edge next to the column / row labels ("labels"; over the grid with `xLabelPosition: "top"`). */
+  groupStripe?: 'grid' | 'labels';
+  /** heatmap with xGroup / yGroup: false drops the band of group names; `groupColors` stripes stay next to the labels, with the name in their tooltip. */
+  groupLabels?: boolean;
+  /** heatmap: cap of the row-label column, px (> 1) or fraction of the width (≤ 1). Default 0.3. */
+  rowLabelWidth?: number;
   /** heatmap: text written across a row that has no values. */
   emptyRow?: string;
   /** heatmap: row / column labels link to the URL in this field (paths and http(s) only), or a function of the label. */
@@ -543,12 +735,14 @@ export interface Spec {
   colHref?: string | ((label: string) => string | undefined);
   /** heatmap: rotate the column labels (-90 upright, -45 slanted); the label strip grows to fit. */
   xLabelAngle?: number;
-  /** heatmap: column labels under the grid (default) or over it. */
+  /** heatmap: column labels under the grid (default) or over it. Horizontal box/violin/strip/swarm/point: the value axis under the rows (default) or "top". */
   xLabelPosition?: 'top' | 'bottom';
-  /** Horizontal box/violin/strip/swarm/point: row names left of the axis (default) or above each row (a phone). */
+  /** Horizontal box/violin/strip/swarm/point: row names left of the axis (default) or above each row (a phone); in strip/swarm the name sits right above its highest dot. heatmap: "above" writes each row name over its row. */
   yLabelPosition?: 'left' | 'above';
-  /** strip/swarm/box/violin/point with a value domain: values outside sit on its edge; the edge tick says ≤ / ≥ when some value lies beyond. */
-  clamp?: boolean;
+  /** strip/swarm: dot style once on a <g class="pa-dots"> (skin variable included), dots with cx/cy (1 decimal), r and tooltip only; hover ring styled by the page (`.pa-dots .pa-m:hover`). */
+  leanDots?: boolean;
+  /** strip/swarm/box/violin/point with a value domain: values outside sit on its edge; the edge tick says ≤ / ≥ when some value lies beyond ("always": on both edges regardless). */
+  clamp?: boolean | 'always';
   /** heatmap: px between cells (default 2); 0 joins them; [x, y] per axis. */
   cellGap?: number | [number, number];
   /** heatmap: cells where x = y drawn apart (own color, outside the scale, legend entry, tooltip line). */
@@ -560,8 +754,8 @@ export interface Spec {
   /** Group consecutive categories along the axis (bar: either names the category groups). Nothing is reordered. */
   xGroup?: string;
   yGroup?: string;
-  /** Label every Nth category (still thinned further on collision). */
-  xTicks?: { every?: number };
+  /** heatmap/bar/strip: every Nth category. line: "data" puts a tick at every x that holds a value. */
+  xTicks?: { every?: number } | 'data';
   yTicks?: { every?: number };
   facetOrder?: string[];
   /** gantt */
@@ -574,6 +768,7 @@ export interface Spec {
   milestone?: string;
   today?: string | number | boolean;
   groupHeaders?: boolean | 'compact';
+  /** gantt: row height in px. Horizontal box/violin/strip/swarm/point: px per category row (default 46), the exact row pitch; sets the height when `height` is not given. */
   rowHeight?: number;
   /** gantt: phases drawn collapsed into a summary row; true for all. Click toggles in the browser. */
   collapsed?: boolean | string | string[];
@@ -623,6 +818,24 @@ export interface Spec {
   ticks?: Array<number | [number, string]>;
   /** dotplot: largest dot diameter in px. */
   dotSize?: number;
+  /** ribbon: the field naming the row each part belongs to (default "row"). */
+  row?: string;
+  /** ribbon: the rows in order: `label` on the left (linking to `href`), `note` after the row total. */
+  rows?: Array<{ id: string | number; label?: string; note?: string; href?: string }>;
+  /** ribbon: a dashed line with its text before a row (an event between two counts). */
+  breaks?: Array<{ before: string | number; label?: string }>;
+  /** ribbon: px between rows. */
+  rowGap?: number;
+  /** ribbon: px of slot between two parts (default 1.5). */
+  gap?: number;
+  /** ribbon: a field whose text (lines split by \n) is added to each part's tooltip. */
+  detail?: string;
+  /** ribbon: the figure under a part's name when the row is tall enough: its value (default) or its share of the row. */
+  partValue?: 'value' | 'share';
+  /** ribbon: false drops the row names on the left. */
+  rowLabels?: boolean;
+  /** ribbon: color of the names written inside the parts (default: the surface color). */
+  labelColor?: string;
   /** spark: false hides the end dot. */
   dot?: boolean;
   /** rail: low and high ends (a field of the row, or a number). */
@@ -649,6 +862,12 @@ export interface Spec {
   clip?: boolean;
   /** rail: a row with no min/max (and no domain) prints its figure (default) or nothing — never a lone dot. */
   fallback?: 'value' | 'none';
+  /** rail: thickness of the min–max line in px. */
+  railWidth?: number;
+  /** rail: false drops the background-coloured ring around the dot and the value chevron. */
+  halo?: boolean;
+  /** rail: how the tooltip says a value falls past a clipped end (default "fuera de la escala" / "beyond the scale"); text or a field of the row. */
+  outsideLabel?: string;
   /** spark: end dot radius. rail: the dot radius (default 4.5 at 18 px tall). dotplot: dot radius in px, not capped by the bin's pixel width (shrinks only to fit an explicit `height`). */
   dotRadius?: number;
   /** waffle: what one square is worth. */
@@ -681,6 +900,11 @@ export declare class PlotError extends Error { hint?: string }
 
 /** Draws and returns an SVG string. Throws PlotError with a fix hint when the spec cannot be drawn. */
 export declare function plot(spec: Spec): string;
+/**
+ * The skin rules of `bare` specs, to write once in the page when each SVG is drawn with `bare: { skinCSS: false }`:
+ * ".pa-skins{--pa-k:#a}html.x .pa-skins{--pa-k:#b}". Empty when only page var() colours change between skins.
+ */
+export declare function skinCSS(specs: Spec | Spec[]): string;
 /** Never throws: returns the SVG plus errors, warnings and design suggestions. */
 export declare function safePlot(spec: Spec): SafeResult;
 /** Reviews a spec and suggests improvements without drawing. */

@@ -29,11 +29,15 @@ const PRESENTATION = new Set(['fill', 'stroke', 'stop-color', 'flood-color', 'li
 // Claves del parche que no son del spec.
 const OWN = new Set(['when', 'name']);
 
+// Con `bare`, un `var(--x, respaldo)` entero es un solo color: dos pieles
+// pueden nombrar variables distintas en el mismo lugar.
+const COLOR_OR_VAR = new RegExp(`var\\(\\s*--[\\w-]+\\s*,\\s*(?:${COLOR.source})\\s*\\)|${COLOR.source}`, 'g');
+
 /** Parte un SVG en [texto, color, texto, color, …, texto]. */
-function tokens(svg) {
+function tokens(svg, re = COLOR) {
   const out = [];
   let last = 0;
-  for (const m of svg.matchAll(COLOR)) {
+  for (const m of svg.matchAll(re)) {
     out.push(svg.slice(last, m.index), m[0]);
     last = m.index + m[0].length;
   }
@@ -41,20 +45,48 @@ function tokens(svg) {
   return out;
 }
 
-/** Dónde cae la posición `at` de `svg`: dentro de una etiqueta (con su atributo), de un <style> o en texto. */
-function contextAt(svg, at) {
-  const lt = svg.lastIndexOf('<', at);
-  const gt = svg.lastIndexOf('>', at);
-  if (lt > gt) {
-    // Dentro de una etiqueta: el atributo es el último `nombre="` antes del color.
-    const head = svg.slice(lt, at);
-    const m = head.match(/([\w:-]+)="[^"]*$/);
-    return { kind: 'tag', start: lt, attr: m ? m[1] : null };
+/**
+ * Dónde cae cada posición de `positions` (en orden creciente) en `svg`: dentro
+ * de una etiqueta (con su atributo), de un <style> o en texto.
+ *
+ * Una sola pasada por el SVG para todas las posiciones. Buscar hacia atrás
+ * desde cada color (`lastIndexOf('<style', at)`) recorría el SVG entero por
+ * color cuando no tenía <style>: cuadrático en el tamaño del dibujo, y en un
+ * mapa con miles de marcas era la mayor parte del tiempo de plot().
+ */
+function contexts(svg, positions) {
+  const out = [];
+  let lt = -1, gt = -1, open = -1, close = -1, quote = -1, i = 0;
+  for (const at of positions) {
+    // Lo que hay antes de `at`: un color nunca empieza con '<', '>' ni '"', así
+    // que es lo mismo que mirar hacia atrás desde `at` inclusive.
+    for (; i < at; i++) {
+      const ch = svg.charCodeAt(i);
+      if (ch === 60) { // <
+        lt = i;
+        if (svg.startsWith('<style', i)) open = i;
+        else if (svg.startsWith('</style', i)) close = i;
+      } else if (ch === 62) gt = i; // >
+      else if (ch === 34) quote = i; // "
+    }
+    if (lt > gt) {
+      // Dentro de una etiqueta: el atributo es el último `nombre="` antes del
+      // color, con su valor abierto hasta él (lo mismo que /([\w:-]+)="[^"]*$/
+      // sobre la etiqueta hasta `at`, sin copiarla: una etiqueta con miles de
+      // colores la copiaba y recorría entera una vez por color).
+      let attr = null;
+      if (quote > lt && svg.charCodeAt(quote - 1) === 61) { // ="
+        let a = quote - 1;
+        while (a > lt && NAME_CHAR.test(svg[a - 1])) a--;
+        if (a < quote - 1) attr = svg.slice(a, quote - 1);
+      }
+      out.push({ kind: 'tag', start: lt, attr });
+    } else out.push({ kind: open > close ? 'css' : 'text' });
   }
-  const open = svg.lastIndexOf('<style', at);
-  const close = svg.lastIndexOf('</style', at);
-  return { kind: open > close ? 'css' : 'text' };
+  return out;
 }
+
+const NAME_CHAR = /[\w:-]/;
 
 /** Suma `prop:valor` al atributo style de la etiqueta que empieza en `start`. */
 function addStyle(svg, start, decl) {
@@ -92,23 +124,90 @@ function same(parts, msg, fix) {
  * `css(color)`; en un atributo de presentación se suma `prop:decl` al style y
  * el atributo conserva el literal. En data-* y en el texto no se toca.
  */
-function rewrite(svg, base, at) {
+function rewrite(svg, base, at, bare = false) {
+  if (!at.length) return svg;
   const offsets = [];
   let pos = 0;
   for (const t of base) { offsets.push(pos); pos += t.length; }
-  // De atrás hacia adelante: lo ya reescrito queda después de lo que falta.
-  for (let k = at.length - 1; k >= 0; k--) {
-    const [j, css, decl] = at[k];
-    const start = offsets[j];
-    const color = base[j];
-    const c = contextAt(svg, start);
-    if (c.kind === 'css' || (c.kind === 'tag' && c.attr === 'style')) {
-      svg = svg.slice(0, start) + css(color) + svg.slice(start + color.length);
-    } else if (c.kind === 'tag' && PRESENTATION.has(c.attr)) {
-      svg = addStyle(svg, c.start, `${c.attr}:${decl}`);
+  const starts = at.map(([j]) => offsets[j]);
+  const ctx = contexts(svg, starts);
+  // Cada cambio cae dentro de una etiqueta (atributo style o de presentación)
+  // o sobre el color mismo (CSS). Una etiqueta se reescribe aparte, como un
+  // texto corto (rewriteTag), y el SVG se arma una sola vez al final:
+  // reescribirlo entero por cada color era cuadrático.
+  const edits = []; // [desde, hasta, texto], en orden
+  for (let k = 0; k < at.length;) {
+    const c = ctx[k];
+    if (c.kind === 'tag') {
+      let k1 = k + 1;
+      while (k1 < at.length && ctx[k1].kind === 'tag' && ctx[k1].start === c.start) k1++;
+      const gt = svg.indexOf('>', c.start);
+      const end = gt < 0 ? svg.length : gt + 1;
+      const items = [];
+      for (let q = k; q < k1; q++) {
+        const [j, css, decl] = at[q];
+        items.push({ s: starts[q] - c.start, color: base[j], css, decl, attr: ctx[q].attr });
+      }
+      const tag = rewriteTag(svg.slice(c.start, end), items, bare);
+      if (tag !== null) edits.push([c.start, end, tag]);
+      k = k1;
+    } else {
+      if (c.kind === 'css') {
+        const [j, css] = at[k];
+        edits.push([starts[k], starts[k] + base[j].length, css(base[j])]);
+      }
+      k++;
     }
   }
-  return svg;
+  const out = [];
+  let from = 0;
+  for (const [a, b, text] of edits) {
+    out.push(svg.slice(from, a), text);
+    from = b;
+  }
+  out.push(svg.slice(from));
+  return out.join('');
+}
+
+/**
+ * Los colores de una etiqueta: `items` = [{ s, color, css, decl, attr }], con
+ * `s` la posición del color en `tag`, en orden. Devuelve la etiqueta nueva, o
+ * null si no hay nada que pintar en ella.
+ *
+ * Primero lo que tiene posición, sobre la etiqueta tal como vino: el color de
+ * un atributo style pasa a `css(color)`, y con `bare` se quita el atributo de
+ * presentación. Después, de atrás hacia adelante, cada atributo de
+ * presentación suma `prop:decl` al style (addStyle lo busca por nombre). Antes
+ * se hacía todo de atrás hacia adelante sobre el SVG entero y, si el style
+ * venía antes que otro color de la misma etiqueta, el style crecía y las
+ * posiciones que faltaban quedaban corridas: el SVG salía roto. Cuando el
+ * style va al final, que es como escribe plotagents, el resultado es el mismo.
+ */
+function rewriteTag(tag, items, bare) {
+  const cuts = []; // [desde, hasta, texto], en orden
+  const decls = [];
+  for (const { s, color, css, decl, attr } of items) {
+    if (attr === 'style') cuts.push([s, s + color.length, css(color)]);
+    else if (PRESENTATION.has(attr)) {
+      // `bare`: el color va una sola vez, en el style (con su respaldo); el
+      // atributo sobra en una página con CSS.
+      if (bare) {
+        const m = tag.slice(0, s).match(/\s[\w:-]+="[^"]*$/);
+        if (m) cuts.push([m.index, tag.indexOf('"', s) + 1, '']);
+      }
+      decls.push(`${attr}:${decl}`);
+    }
+  }
+  if (!cuts.length && !decls.length) return null;
+  let out = '';
+  let from = 0;
+  for (const [a, b, text] of cuts) {
+    out += tag.slice(from, a) + text;
+    from = b;
+  }
+  out += tag.slice(from);
+  for (let d = decls.length - 1; d >= 0; d--) out = addStyle(out, 0, decls[d]);
+  return out;
 }
 
 // ── Colores como variables CSS ──────────────────────────────────────────────
@@ -177,7 +276,7 @@ function replaceVars(v, map, which, key) {
 }
 
 /** Dibuja un spec con colores `var(--x, respaldo)`; `draw` es plot() sin variables. */
-export function plotWithVars(spec, map, draw) {
+export function plotWithVars(spec, map, draw, bare = false) {
   const a = draw(replaceVars(spec, map, 'fallback'));
   const b = draw(replaceVars(spec, map, 'probe'));
   const pa = tokens(a);
@@ -192,7 +291,7 @@ export function plotWithVars(spec, map, draw) {
     if (!v) continue; // un derivado: queda calculado con el respaldo
     at.push([j, (c) => `var(${v.name}, ${c})`, `var(${v.name}, ${pa[j]})`]);
   }
-  return rewrite(a, pa, at);
+  return rewrite(a, pa, at, bare);
 }
 
 /** Un hash corto y estable (para el nombre de la clase de la piel). */
@@ -216,15 +315,18 @@ export function skinSpec(spec, patch) {
   return s;
 }
 
-// Los degradados de leyenda llevan un id sacado de sus colores (pa-ramp-…):
-// entre pieles es el mismo degradado con otros colores. Todas toman los ids de
-// la primera, con un sufijo de todas las pieles para que dos gráficos de una
-// página con la misma primera piel y otras distintas no compartan id.
+// Los degradados de leyenda (pa-ramp-…): entre pieles es el mismo degradado
+// con otros colores. Todas toman los ids de la primera, con un sufijo sacado de
+// los colores de todas las pieles: el id del dibujo no lleva colores
+// (resolveIds), y dos gráficos de una página con la misma primera piel y otras
+// distintas no deben compartir id (el `var()` de las paradas se lee en el
+// SVG donde está el degradado).
 const RAMP_ID = /pa-ramp-[a-z0-9]+/g;
+const RAMP_DEF = /<linearGradient\b[^>]*\bid="pa-ramp-[\s\S]*?<\/linearGradient>/g;
 function sameRampIds(svgs) {
   const ids = svgs.map((svg) => [...new Set(svg.match(RAMP_ID) || [])]);
   if (!ids[0].length) return svgs;
-  const tag = hash(ids.map((l) => l.join(',')).join('|'));
+  const tag = hash(svgs.map((svg) => (svg.match(RAMP_DEF) || []).join('')).join('|'));
   return svgs.map((svg, i) => {
     const map = new Map(ids[i].map((id, k) => [id, (ids[0][k] || id) + '-' + tag]));
     return svg.replace(RAMP_ID, (id) => map.get(id) || id);
@@ -235,13 +337,15 @@ function sameRampIds(svgs) {
  * Une los SVG de varias pieles en uno. `svgs[0]` es la piel por defecto;
  * `whens[i]` es el selector CSS (de un ancestro) bajo el que rige la piel i.
  */
-export function mergeSkins(svgs, whens) {
+export function mergeSkins(svgs, whens, { bare = false, style = true } = {}) {
   if (svgs.length === 1) return svgs[0];
   svgs = sameRampIds(svgs);
-  const parts = svgs.map(tokens);
+  const parts = svgs.map((s) => tokens(s, bare ? COLOR_OR_VAR : COLOR));
   const n = parts[0].length;
   same(parts, (i) => `La piel ${i + 1} cambia algo más que colores (posiciones, textos u orden).`,
-    'Una piel sólo puede traer theme, palette, ramp, colorScale y colors: lo demás va en el spec.');
+    bare ? 'Con `bare`, un color es `var()` en todas las pieles o en ninguna; y una piel sólo puede traer theme, palette, ramp, colorScale y colors.'
+      : 'Una piel sólo puede traer theme, palette, ramp, colorScale y colors: lo demás va en el spec.');
+  if (bare) return mergeBare(svgs, parts, whens, style);
   // Colores que difieren entre pieles → una variable por combinación, en orden de aparición.
   const vars = new Map();
   const at = []; // [índice del token, nombre de la variable]
@@ -309,6 +413,99 @@ export function palettesToSkins(spec, names) {
     ...base.slice(1),
     ...rest.map((n) => ({ when: `[data-palette="${n}"]`, palette: n })),
   ];
+}
+
+// ── Pieles en modo `bare` ───────────────────────────────────────────────────
+//
+// Cientos de marcas chicas en una página no pueden llevar cada una su <style>.
+// Con `bare`, cada piel se dibuja aparte (con sus propias variables) y se unen así:
+//
+//  · un color `var(--x, respaldo)` en todas las pieles: la variable es de la
+//    página, que ya la reasigna en cada piel. Se escribe una vez, con el
+//    respaldo de la primera piel, sin maquinaria: style="stroke:var(--x, #eee4d4)".
+//  · un color que cambia entre pieles (literales, o variables distintas como
+//    --azul y --accent): una variable con nombre por contenido,
+//    --pa-<hash de los colores y los selectores>, y la clase fija `pa-skins` en
+//    la raíz. Las reglas («.pa-skins{--pa-k:#a} html.x .pa-skins{--pa-k:#b}»)
+//    van en un <style> del SVG o, con `bare: { skinCSS: false }`, una sola vez
+//    en la página: skinCSS(specs) las devuelve. Como el nombre sale de los
+//    colores, todos los SVG con la misma combinación comparten la variable.
+//
+// En ambos casos el color va sólo en el style, con el respaldo de la primera
+// piel: sin el CSS de las pieles se ve la primera, nunca un relleno negro.
+
+const VAR_NAME = /^var\(\s*(--[\w-]+)/;
+export const SKINS_CLASS = 'pa-skins';
+
+// Quien recoge las reglas de las pieles mientras se dibuja (skinCSS).
+let sink = null;
+
+/** Corre `fn` y devuelve las pieles `bare` que se dibujaron: [{ whens, vars: [{ name, combo }] }]. */
+export function collectSkins(fn) {
+  const prev = sink;
+  const got = [];
+  sink = got;
+  try { fn(); } finally { sink = prev; }
+  return got;
+}
+
+/** La hoja de estilo de unas pieles `bare` (ver collectSkins), con cada variable una vez. */
+export function skinRules(list) {
+  const groups = new Map(); // selectores → { whens, vars: Map(name → combo) }
+  for (const { whens, vars } of list) {
+    const key = whens.join('\u0000');
+    if (!groups.has(key)) groups.set(key, { whens, vars: new Map() });
+    for (const v of vars) groups.get(key).vars.set(v.name, v.combo);
+  }
+  const out = [];
+  for (const { whens, vars } of groups.values()) {
+    const names = [...vars.keys()].sort();
+    const decl = (i) => names.map((nm) => `${nm}:${vars.get(nm)[i]}`).join(';');
+    out.push(`${whens[0] ? whens[0] + ' ' : ''}.${SKINS_CLASS}{${decl(0)}}`);
+    for (let i = 1; i < whens.length; i++) if (whens[i]) out.push(`${whens[i]} .${SKINS_CLASS}{${decl(i)}}`);
+  }
+  return out.join('');
+}
+
+function mergeBare(svgs, parts, whens, style) {
+  const vars = new Map();
+  const at = [];
+  // Los colores que difieren entre pieles, con su posición en la primera.
+  const differ = [];
+  let pos = 0;
+  for (let j = 1; j < parts[0].length; j += 2) {
+    pos += parts[0][j - 1].length;
+    const at0 = pos;
+    pos += parts[0][j].length;
+    const combo = parts.map((p) => p[j]);
+    if (combo.every((c) => c.toLowerCase() === combo[0].toLowerCase())) continue;
+    differ.push([j, at0, combo]);
+  }
+  const ctx = contexts(svgs[0], differ.map((d) => d[1]));
+  for (let d = 0; d < differ.length; d++) {
+    const [j, , combo] = differ[d];
+    // Sólo lo que se pinta: un color en data-* o en el texto queda como en la primera piel.
+    const c = ctx[d];
+    if (!(c.kind === 'css' || (c.kind === 'tag' && (c.attr === 'style' || PRESENTATION.has(c.attr))))) continue;
+    // La misma variable en todas: es de la página; queda el respaldo de la primera piel.
+    const v0 = VAR_NAME.exec(combo[0]);
+    if (v0 && combo.every((c) => (VAR_NAME.exec(c) || [])[1] === v0[1])) continue;
+    const key = combo.map((c) => c.toLowerCase().replace(/\s+/g, '')).join('|');
+    if (!vars.has(key)) vars.set(key, { name: '--pa-' + hash(key + '\u0000' + whens.join('|')), combo });
+    at.push([j, vars.get(key).name]);
+  }
+  if (!vars.size) return svgs[0];
+  let svg = rewrite(svgs[0], parts[0], at.map(([j, name]) => [j, (c) => `var(${name}, ${c})`, `var(${name}, ${parts[0][j]})`]), true);
+  svg = svg.replace(/^<svg\b([^>]*?)\sclass="([^"]*)"/, (m, a, c) => `<svg${a} class="${c} ${SKINS_CLASS}"`);
+  if (!svg.includes(SKINS_CLASS)) svg = svg.replace(/^<svg\b/, `<svg class="${SKINS_CLASS}"`);
+  const entry = { whens, vars: [...vars.values()] };
+  if (sink) sink.push(entry);
+  if (style) {
+    const css = skinRules([entry]);
+    if (/^<svg\b[^>]*>(<style>)/.test(svg)) svg = svg.replace('</style>', css + '</style>');
+    else svg = svg.replace(/^(<svg\b[^>]*>)/, `$1<style>${css}</style>`);
+  }
+  return svg;
 }
 
 /** Valida `skins` y devuelve [specs, whens]. */

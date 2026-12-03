@@ -20,6 +20,8 @@ Dibuja un gráfico y devuelve una cadena SVG. Funciona en Node, Deno, Bun y el n
 const svg = plot({ type: 'bar', data, x: 'region', y: 'sales', title: 'Biobío leads with 30%' });
 ```
 
+La raíz `<svg>` lleva `style="max-width:100%;height:auto;…"` para achicarse con su contenedor. `inlineSize: false` deja fuera esas dos (width, height y viewBox quedan), y el CSS de la página fija el tamaño sin `!important`.
+
 ### `safePlot(spec)`
 
 La versión que debes exponer como herramienta de un agente: nunca lanza excepciones.
@@ -49,6 +51,10 @@ Un dashboard HTML autocontenido con una disposición según buenas prácticas, c
 ### `describe(spec)`
 
 Devuelve una descripción en texto del gráfico, como "Mayor: Biobío con 1.240 (30%)…". El mismo texto va en el `<desc>` del SVG para los lectores de pantalla.
+
+### `skinCSS(specs)`
+
+Las reglas de las pieles de specs `bare` dibujados con `bare: { skinCSS: false }`, para escribirlas una vez en la página en vez de una vez por SVG: `".pa-skins{--pa-k1:#6e86c8}html.classic .pa-skins{--pa-k1:#0b3f8c}"`. Cada variable va una vez aunque la compartan muchos specs; vacío si sólo cambian variables de la página entre pieles. Ver [Marcas livianas](themes.md#marcas-livianas-bare).
 
 ## En el navegador
 

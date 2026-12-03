@@ -127,7 +127,9 @@ export function facet(spec, theme, renderOne) {
     try {
       // Anotaciones con `panel` van sólo a ese panel; sin `panel`, a todos.
       const ann = objList(spec.annotations).filter((a) => a.panel === undefined || String(a.panel) === k);
-      return renderOne({ ...base, data: subsets[i], title: k, subtitle: notes[i], annotations: ann, yDomain: spanDomains ? spanDomains[i] : yDomain, xDomain, ...(pads || {}), ...(titleColors[i] ? { _titleColor: titleColors[i] } : {}), ...extra });
+      // `idPrefix`, uno por panel (si no, los paneles repetirían ids); `ariaLabel` nombra el conjunto, no cada panel.
+      const own = base.idPrefix !== undefined && base.idPrefix !== null && base.idPrefix !== '' ? { idPrefix: `${base.idPrefix}-${i}` } : {};
+      return renderOne({ ...base, ariaLabel: undefined, ...own, data: subsets[i], title: k, subtitle: notes[i], annotations: ann, yDomain: spanDomains ? spanDomains[i] : yDomain, xDomain, ...(pads || {}), ...(titleColors[i] ? { _titleColor: titleColors[i] } : {}), ...extra });
     } catch (e) {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}"></svg>`;
     }
@@ -147,7 +149,7 @@ export function facet(spec, theme, renderOne) {
     const c = i % cols, r = Math.floor(i / cols);
     const px = area.x + c * (pw + gap), py = rowY[r];
     // Panel anidado: se quita el estilo responsivo del SVG raíz del panel.
-    return svg.replace(/^<svg /, `<svg x="${px.toFixed(1)}" y="${py.toFixed(1)}" `).replace(/ style="[^"]*"/, '');
+    return svg.replace(/^<svg /, `<svg x="${px.toFixed(1)}" y="${py.toFixed(1)}" `).replace(/^(<svg\b[^>]*?) style="[^"]*"/, '$1'); // sólo el de la raíz (con `bare` la raíz no lo trae y el primero sería de una marca)
   });
   const en = isEn(spec.locale);
   const desc = (en ? `Small multiples by ${f}: ` : `Paneles por ${f}: `) + keys.join(', ') + '.';

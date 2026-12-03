@@ -158,6 +158,15 @@ export function attach(root) {
       const st = n.getAttribute && n.getAttribute('stroke');
       if (isLit(st) && st.toLowerCase() !== (dark ? '#0b0f2b' : '#fcfbf9')) return skinned(n, 'stroke') || st;
     }
+    // Un punto de mapa (marcador, extremo de línea) lleva el color en su grupo o
+    // en una clase: el que se ve es el calculado.
+    if (node.closest && node.closest('.pa-markers,.pa-link-ends') && typeof getComputedStyle === 'function') {
+      const f = getComputedStyle(node).fill;
+      if (isLit(f)) return f;
+    }
+    // `leanDots`: el color va en el grupo de los puntos.
+    const grp = node.closest && node.closest('.pa-dots');
+    if (grp && isLit(grp.getAttribute('fill'))) return skinned(grp, 'fill') || grp.getAttribute('fill');
     return null;
   };
   const linesHtml = (txt, color) => {
@@ -281,6 +290,10 @@ export function attach(root) {
     for (const n of body.querySelectorAll('[fill],[stroke],[data-color]')) {
       if (n.closest('.pa-legend')) continue;
       if (norm(n.getAttribute('fill')) === c || norm(n.getAttribute('stroke')) === c || norm(n.getAttribute('data-color')) === c) {
+        // Un grupo de marcadores de un color lo lleva en su `fill`: las marcas son sus puntos.
+        if (n.classList && n.classList.contains('pa-markers')) { if (norm(n.getAttribute('fill')) === c) n.querySelectorAll('.pa-m').forEach((x) => out.add(x)); continue; }
+        // `leanDots`: el grupo lleva el color; se iluminan sus puntos.
+        if (n.classList.contains('pa-dots')) { for (const d of n.querySelectorAll('.pa-m')) out.add(d); continue; }
         const m = n.closest('.pa-m') || n;
         out.add(m);
       }
@@ -418,7 +431,7 @@ function mapZoom(root, svg, z, { dark, hide }) {
     if (!(ev.target.closest && ev.target.closest('.pa-zoom'))) return;
     const m = ev.target.closest && ev.target.closest('.pa-m');
     if (!m || !m.getBBox) return;
-    const key = m.getAttribute('data-k') || m.getAttribute('d') || m.getAttribute('cx');
+    const key = m.getAttribute('data-key') || m.getAttribute('d') || m.getAttribute('cx');
     if (st.key === key) { reset(); return; }
     const b = m.getBBox();
     const k = Math.max(1.4, Math.min(MAX, 0.62 * Math.min(bw / Math.max(b.width, 4), bh / Math.max(b.height, 4))));

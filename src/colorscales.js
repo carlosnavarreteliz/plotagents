@@ -1,4 +1,4 @@
-import { isColor, isHex, gam, unit, toOklab, rgbToHex } from './rgb.js';
+import { isColor, isHex, isRgbFn, parseRgb, gam, unit, toOklab, rgbToHex } from './rgb.js';
 // Escalas de color (colormaps) con nombre: todas las de matplotlib, más las
 // propias de plotagents y escalas a medida.
 //
@@ -143,7 +143,13 @@ const NAMED = {
   cyan: '#00ffff', aqua: '#00ffff', turquoise: '#40e0d0', lightblue: '#add8e6', skyblue: '#87ceeb', steelblue: '#4682b4', blue: '#0000ff', darkblue: '#00008b', navy: '#000080', royalblue: '#4169e1', cornflowerblue: '#6495ed', dodgerblue: '#1e90ff',
   purple: '#800080', indigo: '#4b0082', violet: '#ee82ee', magenta: '#ff00ff', fuchsia: '#ff00ff', orchid: '#da70d6', lavender: '#e6e6fa', plum: '#dda0dd',
 };
-const toHex = (c) => (typeof c === 'string' && isHex(c.trim()) ? c.trim() : typeof c === 'string' ? NAMED[c.trim().toLowerCase()] : undefined);
+// `rgb()` / `rgba()` también (sin el alfa): antes se descartaban en silencio y
+// la escala caía a la del tema.
+const toHex = (c) => {
+  if (typeof c !== 'string') return undefined;
+  const t = c.trim();
+  return isHex(t) ? t : isRgbFn(t) ? rgbToHex(parseRgb(t)) : NAMED[t.toLowerCase()];
+};
 
 /** Nombres disponibles, por tipo. */
 export function colorScaleNames() {
@@ -188,14 +194,37 @@ export function resolveColorScale(v) {
  * Escala por clases: `colorScale: { colors: [...], breaks: [...] }` (o un
  * `name` muestreado en tantas clases como cortes + 1). Un valor cae en la clase
  * i si breaks[i − 1] ≤ v < breaks[i] (con `closed: 'right'`, breaks[i − 1] < v ≤
- * breaks[i]); los cortes repetidos se funden. Devuelve { breaks, colors, cls, color } o
+ * breaks[i]); los cortes repetidos se funden; sin cortes, una sola clase. Devuelve { breaks, colors, cls, color } o
  * null si la escala no trae cortes. Lanza si los cortes y los colores no calzan.
  */
+/**
+ * `midClass` con los colores divergentes sin el del medio: si
+ * `colorScale.colors` trae tantos colores como cortes (uno menos de lo que
+ * piden las clases), y el 0 cae dentro de una clase (no es un corte y hay
+ * cortes a ambos lados), `midColor` se inserta en la clase que contiene el 0:
+ * en la posición k = número de cortes negativos (contando desde abajo; con
+ * `reverse`, desde arriba, porque la lista se invierte después). Así una
+ * paleta divergente de 6 pasa tal cual con 6 cortes y un neutro en medio.
+ * Cualquier otro caso devuelve el spec sin tocar.
+ */
+export function withMidClass(spec, midColor) {
+  const cs = spec.colorScale ?? spec.cmap ?? spec.colormap;
+  if (!spec.midClass || !midColor || !cs || typeof cs !== 'object' || Array.isArray(cs) || !Array.isArray(cs.breaks) || !Array.isArray(cs.colors)) return spec;
+  const breaks = cs.breaks.map(Number);
+  if (cs.colors.length !== breaks.length || breaks.some((b) => !Number.isFinite(b)) || breaks.includes(0) || !(breaks[0] < 0 && breaks[breaks.length - 1] > 0)) return spec;
+  const k = breaks.filter((b) => b < 0).length;
+  const at = cs.reverse ? breaks.length - k : k;
+  const colors = [...cs.colors.slice(0, at), midColor, ...cs.colors.slice(at)];
+  const key = spec.colorScale !== undefined ? 'colorScale' : spec.cmap !== undefined ? 'cmap' : 'colormap';
+  return { ...spec, [key]: { ...cs, colors } };
+}
+
 export function binnedScale(spec) {
   const cs = spec.colorScale ?? spec.cmap ?? spec.colormap;
   if (!cs || typeof cs !== 'object' || Array.isArray(cs) || !Array.isArray(cs.breaks)) return null;
   let breaks = cs.breaks.map(Number);
-  if (!breaks.length || breaks.some((b) => !Number.isFinite(b))) throw new PlotError('`colorScale.breaks` debe ser una lista de números.', 'breaks: [-1, 0, 1]');
+  // `breaks: []` es una sola clase (pocos datos para cortar): todo de un color.
+  if (breaks.some((b) => !Number.isFinite(b))) throw new PlotError('`colorScale.breaks` debe ser una lista de números.', 'breaks: [-1, 0, 1]');
   for (let i = 1; i < breaks.length; i++) if (breaks[i] < breaks[i - 1]) throw new PlotError('`colorScale.breaks` debe ir en orden creciente.', `breaks: [${[...new Set(breaks)].sort((a, b) => a - b).join(', ')}]`);
   if (cs.closed !== undefined && cs.closed !== 'left' && cs.closed !== 'right') throw new PlotError('`colorScale.closed` es "left" (un valor igual a un corte va a la clase de arriba) o "right" (a la de abajo).', 'closed: "right"');
   let colors;

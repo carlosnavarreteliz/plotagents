@@ -5,9 +5,10 @@
  * cálculo de color pasa por aquí: un `rgb(…)` que llega como hex roto da negro,
  * y un texto negro sobre una barra oscura es un rótulo que no se lee.
  */
+const RGB_FN = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i;
 export function parseRgb(color) {
   const c = String(color ?? '').trim();
-  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c);
+  const m = RGB_FN.exec(c);
   if (m) return [+m[1], +m[2], +m[3]].map((v) => Math.max(0, Math.min(255, Math.round(v))));
   let h = c.replace('#', '');
   if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((x) => x + x).join('');
@@ -22,6 +23,9 @@ export const isColor = (c) => typeof c === 'string' && COLOR_RE.test(c.trim());
 
 /** ¿Es un hex de 3 o 6 dígitos (#abc, #aabbcc)? */
 export const isHex = (c) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c ?? ''));
+
+/** ¿Es un `rgb(r, g, b)` / `rgba(…)` que parseRgb sabe leer? */
+export const isRgbFn = (c) => RGB_FN.test(String(c ?? '').trim());
 
 // ── Matemática de color compartida (theme, palette, colorscales) ───────────
 /** Canal sRGB 0–255 → lineal 0–1. */

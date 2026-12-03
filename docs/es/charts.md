@@ -11,6 +11,8 @@ Cada gráfico recibe una especificación con `data` (filas) y los nombres de cam
 | `title` | Opcional. El hallazgo, como una oración. Se divide en líneas; nunca se trunca. |
 | `subtitle` | Opcional. Cómo leer el gráfico: medida, unidad, período. |
 | `source` | Opcional. Fuente de los datos, en letra pequeña abajo a la derecha. |
+| `ariaLabel` | El nombre accesible (el `aria-label`, el que lee un lector de pantalla) sin dibujar un título. Por omisión, `title`, o el tipo de gráfico si no hay. |
+| `idPrefix` | Base de los ids internos del SVG: descripción de aria, recortes, degradados, patrones rayados y puntas de flecha (en mapas también el recorte y el patrón sin dato); cada uno queda `<idPrefix>-<tipo>`. Sin él, cada id lleva una huella de lo que el gráfico dibuja, sin los colores (las pieles y los colores `var(--x)` dan los mismos ids): dos gráficos que se dibujan distinto nunca comparten un id, y el mismo gráfico da los mismos ids en cada build. Úsalo cuando el mismo gráfico aparece dos veces en una página, o cuando los ids no deben cambiar con los datos; los paneles de un facet llevan `-0`, `-1`… |
 | `series` / `hue` | Campo que divide los datos en grupos de color. |
 | `highlight` | Un nombre o una lista: destaca esos y atenúa el resto. |
 | `colors` | `{ "name": "#hex" }` para fijar el color de una entidad. |
@@ -31,7 +33,7 @@ Cada gráfico recibe una especificación con `data` (filas) y los nombres de cam
 | `padding` | Margen en px. Por defecto 8 arriba y abajo, 0 a los lados. Un número, `[vertical, horizontal]`, `[arriba, derecha, abajo, izquierda]` o `{ top, right, bottom, left }`. |
 | `legend` | Posición: `"top"` (por defecto), `"bottom"`, `"left"`, `"right"` o `false` para ocultarla. Las leyendas laterales pasan abajo por debajo de 520 px. Fijar una posición también fuerza una leyenda donde el gráfico, de otro modo, rotularía las líneas directamente. |
 | `exclude` | Un nombre o una lista: quita esas entradas de la leyenda (series, grupos del primer nivel) y recalcula ejes, proporciones y diseño. Los colores se mantienen y las entradas excluidas siguen en la leyenda, atenuadas y tachadas. |
-| `tooltip` | Lo que dice cada marca al pasar el cursor, además de su valor: una lista de campos (líneas «Campo: valor» de las filas de la marca), o `{ title, fields: [campo \| { field, label, format }], text, replace }`, donde `text` es un campo con líneas ya escritas, o `false`. Desde JavaScript, también `(d) => texto \| { title, lines }` con `d.rows`, `d.lines`. Una marca hecha de varias filas (un grupo del treemap, un año con varias series) muestra un campo sólo si sus filas coinciden. |
+| `tooltip` | Lo que dice cada marca al pasar el cursor, además de su valor: una lista de campos (líneas «Campo: valor» de las filas de la marca), o `{ title, fields: [campo \| { field, label, format }], text, replace }`, donde `text` es un campo con líneas ya escritas, `replace: true` quita las líneas de siempre y `omit: ["Nombre"]` quita sólo las de ese nombre (lo que va antes de los dos puntos: `"Escala"` quita «Escala: 0–40»; desde JS, también una `RegExp`), o `false`. Desde JavaScript, también `(d) => texto \| { title, lines }` con `d.rows`, `d.lines`. Una marca hecha de varias filas (un grupo del treemap, un año con varias series) muestra un campo sólo si sus filas coinciden. |
 | `href` | Las teselas del treemap, los nombres de las barras horizontales y los puntos de dispersión enlazan a la URL de este campo (sólo rutas y http(s)). |
 | `sprite` | Ruta de un archivo de contornos escrito una vez con `mapSprite(spec)`: las regiones son `<use>` y la página no lleva geometría. |
 | `xBands` | Tramos del eje x sombreados detrás de columnas, líneas y áreas: `[{ from, to, label, color }]`. |
@@ -50,6 +52,7 @@ Cada gráfico recibe una especificación con `data` (filas) y los nombres de cam
 | Opción | Significado |
 |---|---|
 | `stack` | `true` apila las series; `"percent"` apila al 100%. |
+| `stackGap` | Barras apiladas: px entre segmentos (por omisión `2`). `0` los junta: con muchas series el blanco entre segmentos lava los más finos. |
 | `horizontal` | Fuerza la orientación. |
 | `sort` | `"desc"` (por defecto para categorías), `"asc"`, `"none"`, `"alpha"`. Los años y las fechas mantienen su orden. |
 | `top` | Conserva las N más grandes y agrupa el resto en "Otros" (automático sobre 40 categorías). |
@@ -64,6 +67,8 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 
 **Datos que faltan.** Un dato que falta nunca es un cero: la barra no se dibuja, el tooltip dice `missingLabel` («sin dato» / «no data») y `missingMark: "s/d"` lo escribe en la base. Con `stack: "percent"`, una función `format` recibe la participación como fracción (0–1).
 
+**Divergentes desde un valor.** `baseline: 100` dibuja cada barra desde 100 en vez de 0, hacia arriba o hacia abajo (un índice con Chile = 100). El eje, los rótulos, el tooltip y las `refLines` siguen en la escala original (112, no +12), y una línea marca la base: `baselineLabel: "Chile"` escribe «Chile · 100» sobre ella (encima de las barras cuando son horizontales), y `false` la quita. Las barras apiladas la ignoran. Usa una base redonda, porque las marcas del eje se cuentan desde ella. En un teléfono el gráfico es el mismo, con el rótulo de la base fuera de la primera barra.
+
 ## Tiempo
 
 ### `line` · `area`
@@ -73,7 +78,7 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | Opción | Significado |
 |---|---|
 | `labels` | Etiquetas al final (activadas por defecto para cada serie que cabe; las etiquetas que chocan reciben líneas guía). |
-| `annotations` | `[{ x: "2024-01", label: "New branch" }]`. |
+| `annotations` | `[{ x: "2024-01", label: "New branch" }]`; con `to`, un tramo: `{ x: 1879, to: 1884, label: "Guerra del Pacífico" }` va sombreado y su rótulo nunca se trunca. |
 | `index` | Lleva cada serie a base 100 en su primer valor. |
 | `ci`, `errorbar`, `estimator` | `lineplot` de seaborn: media y banda de confianza cuando hay varias filas por x. |
 | `curve` | `"linear"` (por defecto), `"smooth"` (monótona, nunca inventa picos), `"step"`. |
@@ -83,6 +88,14 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | `stack` | Áreas: `true` (por defecto con series), `"percent"` o `false` para superponerlas. |
 | `fill` | Línea única: `false` quita el degradado suave. |
 | `xRange` | Rango visible `[from, to]`; es lo que fija el deslizador de rango (`slider: true`). |
+
+**Conteos en fechas irregulares: nada los une.** Censos, encuestas cada tantos años: entre ellos nadie contó, y una línea se lee como interpolación. `connect: false` dibuja cada valor como un punto en su x verdadero, sin nada que los una; `mark: "column"` dibuja en cambio una columna de ancho fijo (`barWidth`, px) desde cero. `xTicks: "data"` pone una marca en cada año contado. `spans: true` escribe bajo el eje el cambio promedio por año de cada tramo entre dos marcas, con un corchete de marca a marca (`"change"` para la diferencia entera, `"growth"` para la tasa media anual compuesta, «+1,8 % al año», o tus propios `[{ from, to, label }]`). Para el crecimiento entre censos, da fechas exactas en x (`"1895-11-28"`), así los años entre ellos son exactos, y `xFormat: "year"` para rotularlos por su año. Los rótulos de tramo pasan a dos líneas y toman la primera fila libre: a lo más 2 filas en un teléfono y 3 en los demás casos. Uno que aun así no cabe conserva su corchete y su tooltip, pero no su texto. Una segunda cifra en el mismo x (preliminar y definitiva) es una serie `dashed`: una columna rayada junto a la firme, o un anillo hueco alrededor de su punto. Sin rótulos al final por omisión; la leyenda nombra las series.
+
+```js
+plot({ type: 'line', data, x: 'año', y: 'población', series: 'cifra', mark: 'column', xTicks: 'data',
+  spans: true, dashed: ['Preliminar'], dashedLabel: 'Preliminar',
+  annotations: [{ x: 1879, to: 1884, label: 'Guerra del Pacífico' }] });
+```
 
 **Intervalos dados y tooltips sin runtime.** `band: { lower: 'lo', upper: 'hi', label: 'Intervalo 80 %' }` dibuja tal cual un intervalo que ya viene calculado (la proyección de un modelo, un rango publicado), sin estimador, y lo nombra en la leyenda; se combina con `dashedFrom`. `crosshair: false` (implícito con `tooltip`) escribe una columna por x con su propio `data-tip` en vez del crosshair del navegador, para páginas que traen su propia capa de tooltips.
 
@@ -117,8 +130,11 @@ plot({ type: 'rail', data: [fila], value: 'chile', min: 'lo', max: 'hi', band: [
 | `domain` | La escala, `[desde, hasta]` en números o campos (p. ej. `["p5", "p95"]`); recorta como `clip`. Sin `min`/`max`, el riel cruza todo el dominio. `domainLabel` agrega una línea al tooltip que lo nombra. |
 | `fallback` | Una fila sin `min`/`max` ni `domain` no tiene riel: escribe su cifra (`"value"`, por defecto) o nada (`"none"`), nunca un punto suelto. |
 | `valueLabel`, `minLabel`, `maxLabel`, `bandLabel`, `medianLabel` | Nombres en el tooltip (texto o un campo de la fila). Con `minLabel`/`maxLabel` el tooltip lista los dos extremos («Más bajo · Colchane: 7,1») en vez de «Rango: a–b». |
-| `color`, `colors` | El color del punto; `colors: { rail, band, median, ref, value }` por parte. Cualquier color puede ser `var(--x, #respaldo)`, y `skins` funciona como en cualquier gráfico. |
-| `format`, `dotRadius`, `tooltip`, `title` | Un formato (una función desde JS), el tamaño del punto, campos extra del tooltip y su encabezado (también el `aria-label`). |
+| `color`, `colors` | El color del punto; `colors: { rail, band, median, ref, value, bandStroke }` por parte (`bandStroke` bordea la banda con 1 px, por dentro). Cualquier color puede ser `var(--x, #respaldo)`, y `skins` funciona como en cualquier gráfico. |
+| `railWidth`, `halo` | Grosor de la línea mín–máx en px (2 a 18 px de alto, por defecto); `halo: false` quita el anillo del color del fondo alrededor del punto (y del chevrón del valor). |
+| `outsideLabel` | Cómo dice el tooltip que un valor o una referencia cae pasado un extremo recortado (por defecto «fuera de la escala» / "beyond the scale"), p. ej. «más allá de la comuna más alta». |
+| `format`, `dotRadius`, `tooltip`, `title` | Un formato (una función desde JS), el tamaño del punto, campos extra del tooltip (`tooltip: { omit: ["Escala"] }` quita una línea de las de siempre por su nombre) y su encabezado (también el `aria-label`). Sin `title`, la primera línea («Valor: 12,3») va primera en el `data-tip`, y un anfitrión que lee el `data-tip` como «encabezado\nlíneas» (como el `Tip` de PuroChile) la muestra de encabezado. |
+| `bare` | El SVG liviano para una página que repite el riel en cada fila: ~0,7 KB con su tooltip en vez de ~2 KB. Ver [Marcas livianas](themes.md#marcas-livianas-bare). |
 
 ### `bump` (`rank`, `ranking`) · `slope` (`slopegraph`)
 
@@ -229,10 +245,12 @@ Cómo se agrupan las cosas, y a qué altura se juntan. El árbol entra ya calcul
 | `label` | Entrada por filas: campo con el nombre visible de cada hoja. |
 | `series` | Entrada por filas: un campo que colorea cada hoja (una muestra al pie y la barra de peso), con leyenda salvo `legend: false`. No necesita `cut`; `colors` fija el color de una categoría. |
 | `size` | Entrada por filas: el peso de cada hoja (cuántas cosas cuelgan de ella), una barra con su cifra junto al nombre (`sizeFormat` le da formato). Cada unión suma sus hojas. En vertical va sólo en el tooltip. |
-| `sub` | Entrada por filas: una segunda línea bajo el nombre de cada hoja (horizontal); cada hoja pide el doble de alto. |
+| `sub` | Entrada por filas: una segunda línea bajo el nombre de cada hoja (horizontal); cada hoja pide el doble de alto. Un `"\n"` en el valor la parte en varias líneas, y cada fila crece hasta que quepa la más larga. |
+| `tickFormat` | Formato de las marcas del eje de alturas, aparte de `format` (tooltips): `format: { decimals: 2 }, tickFormat: "integer"`. También sirve `xFormat` (horizontal) o `yFormat` (vertical). El eje lleva hasta 4 marcas, menos si sus rótulos se tocarían (un `treeWidth` angosto). |
 | `xLabel` | Título del eje de alturas («altura de fusión (Ward)»: una altura de fusión no es una distancia, dilo). |
 | `tooltip` | El `tooltip` de siempre (campos de la fila de la hoja, `text`, `replace`…). Si se pone (`true` deja las líneas por omisión), cada unión lleva también su tarjeta: su altura, cuántas hojas, su peso total y los campos de su propia fila. |
 | `labelWidth` / `treeWidth` | La columna de nombres ocupa a lo más el 30 % del ancho (120 px en vertical); `labelWidth` fija ese tope en px. `treeWidth` (horizontal) fija en cambio el ancho del árbol y deja a los nombres todo lo demás: `width: 1236, treeWidth: 250`. |
+| `subWidth` | Con `sub` y `size` (horizontal): `"label"` (por omisión) acomoda las líneas de `sub` en la columna de nombres, que se ensancha y empuja la barra de peso a la derecha; `"full"` las deja correr también bajo la columna de pesos (la barra y su cifra suben a la línea del nombre), así un teléfono conserva ambas: `width: 358, treeWidth: 48, subWidth: "full"`. |
 
 ### `pairplot` (`pairs`, `splom`, `scattermatrix`)
 
@@ -277,9 +295,14 @@ Datos largos (`axis`, `value`, `series`) o anchos (`axes: [fields]`, una fila po
 | `inner` | Violín: `"box"` (por defecto), `"quartiles"`, `"points"`, `"none"`. |
 | `split` | Violín con dos niveles de `hue`: una mitad cada uno. |
 | `scale` | Ancho del violín: `"width"`, `"area"`, `"count"`. |
-| `jitter`, `dodge`, `radius` | Disposición de strip y swarm. Cada punto de strip y swarm lleva el `tooltip` de su fila (`{ title, text, replace: true }`). |
-| `clamp` | Con un dominio de valores (`xDomain` en horizontal, `yDomain` en vertical): lo que cae fuera se dibuja en el borde, y la marca del borde lo dice («≤ 0,0001 %», «≥ 100 %») cuando algún valor quedó más allá. En un eje log, un 0 va al borde de abajo. |
-| `yLabelPosition` | Gráficos horizontales: `"above"` escribe el nombre de cada fila sobre ella, alineado a la izquierda, y el eje de valores se queda con todo el ancho (un teléfono). |
+| `jitter`, `dodge`, `radius` | Disposición de strip y swarm. Cada punto de strip y swarm lleva el `tooltip` de su fila (`{ title, text, replace: true }`). En un enjambre `radius` es un punto de partida: se achica hasta que el grupo más ancho quepa en su banda. |
+| `fixedRadius` | Enjambre: `radius` queda tal cual. En horizontal, sin `rowHeight` ni `height`, las filas crecen hasta que quepa el grupo más ancho; si no, los puntos que no caben se aprietan contra el borde de su banda y se tocan. |
+| `leanDots` | Strip y swarm: marcado liviano de los puntos. El estilo (relleno, su opacidad, el anillo) va una vez en un `<g class="pa-dots">` por tramo de puntos del mismo estilo, y cada punto conserva sólo `cx`/`cy` (un decimal), `r` y su tooltip; con `skins`, la variable del color también va una vez, en el grupo. Cerca de la mitad de los bytes (160 puntos con dos pieles: 30,6 KB → 15,7 KB). Los puntos no llevan trazo propio, así que la página da estilo al anillo al pasar el mouse: `.pa-dots .pa-m:hover { stroke: var(--ink); stroke-width: 2px }` (el gráfico trae uno en `currentColor`). Un tooltip propio que lea el color del atributo `fill` del punto debe leer el relleno calculado (o el del grupo). Sobre 1.500 puntos manda la capa densa de siempre. |
+| `rowHeight` | Gráficos horizontales: px por fila de categoría, el paso exacto entre filas (46 por omisión; con `hue` y `dodge`, 22 por grupo + 12). Fija el alto si no hay `height`. |
+| `rowLine` | Una guía a lo largo de cada categoría, de punta a punta del eje de valores y detrás de las marcas: `true` continua, `"dashed"` punteada (2 3), en el color de la grilla del tema. |
+| `clamp` | Con un dominio de valores (`xDomain` en horizontal, `yDomain` en vertical): lo que cae fuera se dibuja en el borde, y la marca del borde lo dice («≤ 0,0001 %», «≥ 100 %») cuando algún valor quedó más allá. `"always"` marca los dos bordes aunque nada quede más allá. En un eje log, un 0 va al borde de abajo. |
+| `yLabelPosition` | Gráficos horizontales: `"above"` escribe el nombre de cada fila sobre ella, alineado a la izquierda, y el eje de valores se queda con todo el ancho (un teléfono). En strip y swarm cada fila es una franja de `rowHeight` con el nombre arriba y los puntos debajo, el nombre justo sobre su punto más alto. |
+| `xLabelPosition` | Gráficos horizontales: `"top"` pone el eje de valores (marcas y su título) sobre las filas en vez de bajo ellas; el gráfico conserva su alto. Con `yLabelPosition: "above"`, un teléfono lee primero la escala. |
 | `estimator`, `errorbar` | Gráfico de puntos: `"mean"`/`"median"`/`"sum"` y `"ci"`/`"sd"`/`"se"`/`"pi"`. |
 | `order`, `hueOrder` | Orden de las categorías y de los grupos. |
 | `xGroup` / `yGroup`, `xTicks` / `yTicks` | Eje de categorías con grupos y rótulos raleados, como en `bar`. |
@@ -324,6 +347,27 @@ Las áreas son exactas: no hay franjas de encabezado que le quiten espacio a un 
 
 Grupos de edad (`age` o `y`), dos lados (`sex`, `series` o `hue`) y un valor. Barras enfrentadas con las edades en la columna central; `percent: true` para proporciones de la población; `compareData`, o `time` + `compare`, dibuja un año anterior como un contorno escalonado.
 
+**Censo a censo, con tramos irregulares.** Los censos antiguos agrupan la edad de otro modo (quinquenios, decenios, 0-6 y 7-14…). `perYear: true` pasa el eje de edad a años: cada barra mide de alto lo que cubre su tramo y de largo su valor dividido por esos años (personas por año de edad, o con `percent` el porcentaje de la población por año de edad); así tramos de distinto ancho se comparan y otro censo se superpone como contorno. Los tramos se leen del rótulo (`"0-4"`, `"0 a 4"`, `"80 y más"`, `"80+"`, `"menos de 1"`, una edad sola) o de los campos `ageFrom` / `ageTo` (`ageTo` vacío = abierto). Los rótulos pueden ir en meses (`"hasta 1 mes"`, `"de 1 a 3 meses"`, `"de 6 meses a 1 año"`). Un tramo abierto va rayado hasta `ageMax` (100 por omisión) y se rotula; una fila de edad ignorada (`"Ignorada"`, `"sin dato"`, `"unknown"` o tu propio `ageUnknown`) se escribe aparte bajo la pirámide, nunca repartida entre los tramos. Un rótulo que no se entiende detiene el dibujo con un error; no se descarta.
+
+**Dónde termina un tramo.** Por omisión el fin impreso es la última edad incluida: `"0-4"` y `ageTo: 4` cubren hasta los 5. Los libros antiguos imprimen en cambio tramos que se tocan (`"de 7 a 15"`, `"de 15 a 25"`; `"hasta 1 mes"`, `"de 1 a 3 meses"`): ahí el fin es donde empieza el tramo siguiente. Dilo en vez de restar 1: `ageBounds: "touching"` lee así todo fin impreso (rótulo o `ageTo`), y un tramo sin fin que no es el último termina donde empieza el siguiente; `ageBounds: "auto"` lee los fines como inclusivos salvo donde así pisarían al siguiente, lo que cubre las tablas mixtas (`"menores de 1 año"`, `"de 1 a 5"`, `"de 6 a 9"`); o da un campo `ageEnd`, siempre exclusivo, que manda sobre `ageTo` en las filas donde viene. Con `"touching"` o `"auto"`, dos tramos que aún se pisan detienen el dibujo con un error. Una vista puede traer su propio `ageBounds`.
+
+| impreso | `inclusive` (por omisión) | `touching` | `auto` (el siguiente empieza en…) |
+| --- | --- | --- | --- |
+| `0-4` | 0 a 5 | 0 a 4 | 0 a 5 (5) |
+| `de 7 a 15` | 7 a 16 | 7 a 15 | 7 a 15 (15) |
+| `hasta 1 mes` | 0 a 2 meses | 0 a 1 mes | 0 a 1 mes (1 mes) |
+
+**Barras que se pasan de la escala.** Los tramos en meses, por año de edad, son muy largos (los nacidos de un mes por doce) y achicarían a todos los demás censos para caber. `overflow: "mark"` los deja fuera de la escala común: los tramos de menos de un año no la fijan, y la barra que se pasa se corta en el borde del marco con una punta hacia afuera y su valor escrito encima (las contiguas comparten una punta y la mayor cifra; cada tooltip dice que se sale de la escala). Una barra que pasa un `xDomain` fijo se corta y marca siempre igual. La escala de las vistas no cambia.
+
+`views: [{ id, label, data, compareData? }, …]` pone varias pirámides en un SVG con un mismo marco y una misma escala. Cada vista dibuja sus barras, la participación de cada lado y la nota de edad ignorada en su grupo `.pv<i>`. El contorno de `compareData` en el spec (por ejemplo, el último censo) va una sola vez, encima de todas las vistas; un `compareData` dentro de una vista se ve sólo en ella. Se cambia como en los mapas: `data-view` en la raíz (`plotagents/views`), o `viewSelector` con un radio y sin script. Cada marca lleva su propio `data-tip`, y sólo la vista visible recibe el hover. Las vistas no cambian el marco (`width`, `height`, `perYear`, `percent`, `xDomain`, `ageMax`, `sides`, `colors`, `format`…). Sin `perYear`, todas las vistas deben traer los mismos tramos. En un `facet`, las pirámides comparten la escala del valor (y con `perYear`, el eje de edad).
+
+```js
+plot({ type: 'pyramid', age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true,
+  compareData: filas2024, compareLabel: 'Censo 2024',
+  views: [{ id: 'c1895', label: '1895', data: filas1895 }, { id: 'c1930', label: '1930', data: filas1930 }, { id: 'c2024', label: '2024', data: filas2024 }],
+  viewSelector: '#piramide:has(input[value={id}]:checked)' });
+```
+
 ### `donut` · `pie`
 
 `label`, `value`. Más de `maxSlices` (6) se agrupan en "Otros".
@@ -362,14 +406,20 @@ Las regiones de Chile (`geo: "chile"`, por defecto), los estados de EE. UU. (`ge
 | `geo` | `"chile"`, `"usa"`, `"world"`, un nombre registrado con `registerGeo()`, un objeto GeoJSON o TopoJSON, trazos ya proyectados (`{ paths, points?, names? }`), o (en el navegador) una URL. |
 | `featureKey`, `nameKey` | Propiedad de la geometría que se empareja, y la que tiene el nombre para mostrar (ambas se detectan si las omites). |
 | `fitTo` | Amplía a regiones, a una caja `[lonMin, latMin, lonMax, latMax]`, a `"markers"` o a `"mainland"` (islas lejanas y reclamos fuera del encuadre). |
-| `views` | Varias lecturas (indicadores, años) de una sola geometría en un SVG; la página cambia `data-view`. Ver más abajo. |
+| `fitPadding` | Margen alrededor de lo encuadrado con `fitTo`: una fracción de su largo a cada lado (`0.06` por omisión; `0` es a ras) o píxeles (`"12px"`). |
+| `highlight`, `highlightMode` | Bordea algunas regiones. `"dim"` (por omisión) además dibuja el resto a media opacidad; `"outline"` sólo bordea. Con `labels: false` no se escribe nada. |
+| `highlightColor`, `highlightWidth` | El color del borde (por omisión la tinta del tema; una piel, una vista o `var(--x, respaldo)` pueden fijarlo) y su ancho en px (1,5 por omisión). |
+| `views` | Varias lecturas (indicadores, años) de una sola geometría en un SVG; la página cambia `data-view`, o un selector fuera del SVG (`viewSelector`). Ver más abajo. |
 | `pathPrecision`, `simplify` | Trazos compactos: relativos, redondeados a `pathPrecision` decimales y simplificados en la pantalla con una tolerancia en píxeles. |
 | `microstates` | Mundo: Singapur, Malta, Baréin y 71 más como puntos (`true`: los que tienen datos; `"all"`). |
 | `href` | Campo de los datos con una URL: cada región enlaza a ella (sólo rutas y http(s)). |
-| `links` | Líneas entre lugares, sobre las regiones: `[{ from, to, value }]` o `{ data, from, to, value, color, curveness, width: [mín, máx], opacity, label }`. Los extremos son claves de región o `[lon, lat]`. |
+| `links` | Líneas entre lugares, sobre las regiones: `[{ from, to, value }]` o `{ data, from, to, value, color, curveness, width: [mín, máx], widthScale, opacity, label, fromLabel, toLabel, format, ends }`. Los extremos son claves de región o `[lon, lat]`. |
 | `orientation`, `rotate` | `"landscape"` acuesta un territorio más alto que ancho, con el norte a la izquierda; `"portrait"` para uno ancho; `rotate: 90 \| -90 \| 180` gira el mapa proyectado en sentido horario. Las etiquetas quedan derechas. |
 | `markers`, `layers` | Puntos por lon/lat encima; líneas, polígonos o puntos GeoJSON adicionales sobre o bajo el mapa. |
-| `scale`, `classes` | `"quantile"` (por defecto), `"equal"`, `"continuous"` o una lista de cortes; 5 clases por defecto. |
+| `only` | Dibuja sólo esas regiones (códigos o nombres). Con `sprite`, encuadradas en las coordenadas del archivo entero. |
+| `edgeLabels` | Un riel de nombres a lo largo de un lado de un mapa ancho, fuera de la tierra: `[{ at, label }]` o `{ data, side, max, ticks }`. |
+| `inlineSize` | `false` deja `max-width:100%;height:auto` fuera del style en línea de la raíz (cualquier gráfico). |
+| `scale`, `classes` | `"quantile"` (por defecto), `"equal"`, `"continuous"` o una lista de cortes; 5 clases por defecto. Los cortes se redondean a dos cifras del rango; en datos sesgados, donde eso fundiría clases (de US$ 100 mil a 27.000 millones), cada corte se redondea a dos cifras de su propia magnitud. |
 | `midpoint` / `diverging` | Clases divergentes en torno a un valor (p. ej. 0 para cambios). |
 | `missing` | `"plain"` quita el achurado y la entrada "Sin datos" de la leyenda; `"context"` quita además el tooltip (regiones que sólo son entorno). |
 | `labels`, `bars` | Chile recibe una columna de norte a sur con nombre, barra y valor; `bars: false` oculta las barras. Los mapas del mundo rotulan los N primeros. |
@@ -399,10 +449,11 @@ plot({
 - **Emparejamiento sin configuración.** Las filas se emparejan con las claves habituales (código, id, ISO-2, ISO-3, nombre, alias); si algunas filas no calzan, plotagents encuentra la propiedad de la geometría cuyos valores sí calzan (`NOM_COM`, `CUT_REG`, `GEOID`, `ADMIN`…). `featureKey` fuerza una. Los nombres para mostrar salen de `nameKey`, o de la primera de `name`, `NOMBRE`, `NAME_1`, `ADMIN` y similares.
 - **Proyecciones.** Se eligen según la geometría: Mercator para un país o una región, Equal Earth para el mundo y un plano cartesiano simple cuando las coordenadas no son longitudes y latitudes (metros UTM, por ejemplo). Fija `projection` en `"equirectangular"`, `"conic"` (o `{ type: "conic", parallels: [-30, -45], rotate: 72 }`), `"identity"` (coordenadas tal como vienen, y hacia abajo, para mapas ya proyectados o dibujados a mano; `flipY: true` si y crece hacia arriba) o `"planar"` (y hacia arriba).
 - **Encuadre.** `fitTo` amplía a algunas regiones, a una caja `[lonMin, latMin, lonMax, latMax]` o a `"markers"`; el resto del mapa queda recortado como contexto. `fitTo: "mainland"` deja fuera las islas lejanas y los reclamos (Rapa Nui, Juan Fernández, la Antártica), que se hallan por el mar que los separa y no por una lista. `tall: false` desactiva la columna lateral para formas alargadas.
-- **Marcadores.** `markers: [{ lon, lat, label, value }]` o `{ data, lon, lat, label, size, color, legend, maxRadius }`: puntos encima, proporcionales al área cuando hay un `size`, con etiquetas ubicadas donde no chocan.
-- **Líneas entre lugares.** `links: { data: comercio, from: 'origen', to: 'socio', value: 'usd' }` dibuja una línea curva por fila, de región a región (o `[lon, lat]`), con ancho proporcional al valor, un solo color y sin puntas de flecha: una línea es una relación, no una ruta. Cada línea es una marca con su tooltip y `data-key="origen→destino"`; los extremos que no calzan con ninguna región se nombran en la descripción en vez de dibujarse. Con `labels: false` el mapa no lleva texto.
+- **Marcadores.** `markers: [{ lon, lat, label, value }]` o `{ data, lon, lat, label, size, color, legend, maxRadius }`: puntos encima, proporcionales al área cuando hay un `size`, con etiquetas ubicadas donde no chocan. `minRadius` (3 por omisión) es el punto más chico de un campo de tamaño, y `radius` (4,5) el punto sin él. Un punto lleva sólo su posición, su radio, su tarjeta y su clave: el borde va en el grupo `.pa-markers` (`stroke: false` o un color, `strokeWidth`; por omisión el fondo a 1,5 px), `opacity` fija ahí la opacidad del relleno de todos (por omisión 0,8 en los de más de 6 px) y el color es el `fill` del grupo cuando hay uno solo, o una clase por color (`pk0`, `pk1`…) con una regla en el `<style>` del mapa. La página los cambia sin `!important`, una piel cambia una regla en vez de cada punto y un color `var(--x, respaldo)` funciona. `precision` redondea `cx`, `cy` y `r` (por omisión `pathPrecision`, si no 2 decimales); `inset` es el margen que se deja en el borde del mapa para un punto y su rótulo (12 px). `tooltip` escribe la tarjeta de cada punto como el `tooltip` del gráfico, sobre la fila del marcador (`{ fields, text, title, replace }`, una función `(d) => …` con `d.row`, o `false`), y `format` fija el formato de su tamaño aparte del del mapa. Nueve mil puntos pesan unos 57 bytes cada uno más su tarjeta.
+- **Líneas entre lugares.** `links: { data: comercio, from: 'origen', to: 'socio', value: 'usd' }` dibuja una línea curva por fila, de región a región (o `[lon, lat]`), con ancho proporcional al valor, un solo color y sin puntas de flecha: una línea es una relación, no una ruta. Cada línea es una marca con su tooltip y `data-key="origen→destino"`; los extremos que no calzan con ninguna región se nombran en la descripción en vez de dibujarse. Con `labels: false` el mapa no lleva texto. `widthScale: "sqrt"` da el ancho por la raíz de valor/máximo, para que un flujo chico se vea junto a uno gigante. Un extremo `[lon, lat]` se nombra «lat, lon» en el tooltip (en trazos ya proyectados, «x, y»); `fromLabel` / `toLabel` nombran un campo con el nombre de cada extremo («Puerto de San Antonio»). `format` fija el formato de las cifras en el tooltip de las líneas, aparte del del mapa. `ends: true` (o `{ radius }`) pone un punto en cada lugar que une una línea, uno por lugar. `ends: { radius: [mín, máx] }` le da a cada punto un radio según la suma de las líneas que llegan a él (área proporcional con `scale: "sqrt"`, por omisión, o `"linear"`); `skip: ["__o"]` deja sin punto esas claves y `skipPoints: true` a toda región que ya es un punto. Los puntos toman el color del grupo (uno) o de una clase (varios), nunca de un style en línea: `.pa-link-ends [data-key="X"] { fill: … }` cambia uno sin `!important`.
 - **Acostado.** `orientation: "landscape"` gira un cuarto de vuelta un territorio largo y angosto (Chile, Noruega, Vietnam, una cuenca) después de proyectarlo, con el norte a la izquierda para que norte→sur se lea de izquierda a derecha; encuadre, zonas de clic, marcadores y líneas lo siguen, y las etiquetas quedan derechas. `rotate: 90 | -90 | 180` fija el giro a mano.
-- **Claves para tu página.** Cada región, línea y marcador lleva `data-key`: la clave con que tus datos lo nombran (un CUT, un ISO, un nombre), o su código o nombre si no tiene datos. La página puede conectar sus propias listas y resaltados a ellas.
+- **Claves para tu página.** Cada región, línea y marcador lleva `data-key`: la clave con que tus datos lo nombran (un CUT, un ISO, un nombre), o su código o nombre si no tiene datos. La página puede conectar sus propias listas y resaltados a ellas. Lo común se escribe una vez: el `stroke`, `stroke-width` y `stroke-linejoin` de las regiones van en el grupo `.pa-regions`, los del borde de lo destacado en `.pa-outlines`, y una región lleva `data-color` sólo cuando no es su `fill` (líneas, regiones rayadas). Las regiones ya no llevan el antiguo `data-k`: lee `data-key`.
+- **Nombres en un borde.** `edgeLabels: [{ at, label, key? }]` (o `{ data, at, label, key, side, max, ticks }`) dibuja un riel fuera de la tierra de un mapa ancho, abajo por omisión (`side: "top" | "right" | "left"`): una marca en cada lugar (una clave de región, o `[x, y]` / `[lon, lat]`) y su nombre. Los nombres se reparten en el orden dado, el primero es el que más importa; uno que chocaría, o viene después de `max`, se escribe igual pero oculto (`display="none"`, clase `pa-edge-off`), y la página lo muestra al pasar el puntero. Cada uno es un `<g class="pa-edge" data-key>`. Chile acostado lleva sus regiones bajo la tira, donde no tapan nada.
 - **Capas.** `layers: [{ geo, label, stroke, width, fill, dash, opacity, below }]` superpone ríos, caminos, rutas, fallas o límites de distritos (o los dibuja bajo las regiones con `below: true`). Un `label` agrega una clave a la leyenda.
 - **Estilo.** `borderColor`, `borderWidth`, `pointRadius`, `lineWidth`, `ramp` (una rampa secuencial con nombre o propia), `palette` y `colors` (categorías).
 - **Regístrala una vez y úsala por nombre.** `registerGeo('biobio', comunas, ['comunas-biobio'])` y luego `geo: 'biobio'` en cada especificación, lo que mantiene cortas las llamadas a herramientas de un agente.
@@ -415,9 +466,9 @@ Un sitio que arma sus páginas de antemano puede dibujar cada mapa en el servido
 
 **Trazos compactos.** Un mapa detallado pesa lo que pesan sus coordenadas. `pathPrecision: 1` (decimales, en píxeles) escribe comandos relativos redondeados a esa grilla, y `simplify: 0.5` quita los puntos a menos de medio píxel de la línea (Douglas–Peucker en la pantalla). En las 345 comunas de Chile a 1.180 px, los trazos bajan de 516 KB a 176 KB (39 KB con gzip) sin cambio visible. Sin estas opciones los trazos se escriben como siempre.
 
-**Los contornos en un archivo aparte.** Un sitio que muestra el mismo mapa en cientos de páginas no tiene por qué repetir sus contornos en cada una. `mapSprite(spec)` escribe un SVG con un `<path id>` por región, proyectado pero sin encuadre (su lado mayor mide 1000); se publica una vez (`/maps/chile.svg`) y el navegador lo guarda. Con `sprite: "/maps/chile.svg"`, cada región es un `<use href="/maps/chile.svg#id">` dentro de un grupo cuya transformación encuadra y gira el archivo, así que un solo archivo sirve al mapa ancho, al de teléfono y a cada encuadre (`fitTo` una región). Colores, clases de las vistas, tooltips y enlaces quedan en el `<use>`; los puntos se siguen dibujando en la página. Las 345 comunas de Chile: el archivo pesa 90 KB (26 KB con gzip); cada mapa de una página, 98 KB (12 KB con gzip) con una vista y 31 KB con gzip con seis. Un archivo de otro origen necesita CORS, y un SVG abierto solo (en un `<img>`) no lo carga.
+**Los contornos en un archivo aparte.** Un sitio que muestra el mismo mapa en cientos de páginas no tiene por qué repetir sus contornos en cada una. `mapSprite(spec)` escribe un SVG con un `<path id>` por región, proyectado pero sin encuadre (su lado mayor mide 1000); se publica una vez (`/maps/chile.svg`) y el navegador lo guarda. Con `sprite: "/maps/chile.svg"`, cada región es un `<use href="/maps/chile.svg#id">` dentro de un grupo cuya transformación encuadra y gira el archivo, así que un solo archivo sirve al mapa ancho, al de teléfono y a cada encuadre (`fitTo` una región). Colores, clases de las vistas, tooltips y enlaces quedan en el `<use>`; los puntos se siguen dibujando en la página. `only: [ids]` dibuja un subconjunto (las comunas de una región) con la transformación del archivo entero: se pasa la geometría completa y los ids que se dibujan, nunca una geometría recortada a ellos (su encuadre sería otro y cada `<use>` caería corrido). Las 345 comunas de Chile: el archivo pesa 90 KB (26 KB con gzip); cada mapa de una página, 62 KB (10 KB con gzip) con una vista y 26 KB con gzip con seis. Un archivo de otro origen necesita CORS, y un SVG abierto solo (en un `<img>`) no lo carga.
 
-**Vistas.** `views: [{ id, label, value, … }, …]` dibuja varias lecturas de una sola geometría en un SVG. Cada vista es un parche del spec (`value`, `data`, `format`, `colorScale`, `scale`, `classes`, `thresholds`, `colors`, `legendTitle`, `tooltip`, y `highlight` y `links` sólo para esa vista). La primera vista se dibuja como siempre. Las demás viajan como datos: una clase por región y vista (`pv2-3`: vista 2, clase de color 3), su tooltip en `data-vtip-<id>`, y un `<style>` dentro del SVG que pinta la vista que nombra `data-view` en la raíz y esconde las leyendas, rótulos y líneas de las otras. Las pieles y los colores `var(--x, respaldo)` funcionan como en cualquier gráfico. Una vista no puede cambiar las formas ni el marco (`geo`, `key`, `fitTo`, `orientation`, `width`, `title`…).
+**Vistas.** `views: [{ id, label, value, … }, …]` dibuja varias lecturas de una sola geometría en un SVG. Cada vista es un parche del spec (`value`, `data`, `format`, `colorScale`, `scale`, `classes`, `thresholds`, `colors`, `legendTitle`, `tooltip`, y `highlight`, `links` y `markers` sólo para esa vista; `markers: false` deja una vista sin puntos). La primera vista se dibuja como siempre. Las demás viajan como datos: una clase por región y vista (`pv2-3`: vista 2, clase de color 3), su tooltip en `data-vtip-<id>`, y un `<style>` dentro del SVG que pinta la vista que nombra `data-view` en la raíz y esconde las leyendas, rótulos y líneas de las otras. Las pieles y los colores `var(--x, respaldo)` funcionan como en cualquier gráfico. Una vista no puede cambiar las formas ni el marco (`geo`, `key`, `fitTo`, `only`, `orientation`, `width`, `title`, `viewSelector`, `highlightMode`…). Una vista puede traer su propio `highlightColor` y `highlightWidth`. Con `markers` en una vista, cada vista dibuja su tanda (la que no trae los suyos toma los del spec) dentro de su grupo `pv<i>`, así que cambiar de vista cambia sus puntos con la misma regla; los puntos de todas las vistas comparten una clase por color. Una vista sin datos y con el fondo de la primera (una que sólo cambia `markers` o `links`) no repinta regiones: sin clases ni reglas de vista, y si todas son así, una región cuya tarjeta es la misma en todas lleva sólo `data-tip`.
 
 ```js
 plot({
@@ -430,13 +481,31 @@ plot({
 });
 ```
 
-Cambiar de vista es cambiar un atributo. `plotagents/views` (1,2 KB minificado, 0,6 KB con gzip, sin dependencias) lo hace y pasa el tooltip de la vista a `data-tip`, que es lo que lee cualquier capa de hover:
+Cambiar de vista es cambiar un atributo. `plotagents/views` (1,9 KB minificado, 0,85 KB con gzip, sin dependencias) lo hace y pasa el tooltip de la vista a `data-tip`, que es lo que lee cualquier capa de hover:
 
 ```js
 import { setView, bindViews } from 'plotagents/views';
 setView(document.querySelector('#mapa'), 'mayores');
 bindViews(document);   // <button data-set-view="mayores"> cambia los mapas de la página
 ```
+
+**Cambiar de vista sólo con CSS.** `viewSelector` ata las reglas de las vistas a un ancestro del `<svg>` en vez de a su `data-view`: un texto con `{id}` o, desde JavaScript, una función `(id, i) => selector`. Así unos radios cambian el mapa sin ningún script, antes de hidratar y cuando el botón «atrás» restaura el formulario:
+
+```js
+plot({ ...spec, views, viewSelector: '#distritos:has(input[data-set-view="{id}"]:checked)' });
+// o una clase que pone la página: viewSelector: '.ver-{id}'
+```
+
+Si ningún selector calza, se ve la primera vista. La forma de función arma una vista con dos elecciones: ``viewSelector: (id) => { const [tipo, anillo] = id.split('-'); return `#gap:has(#k-${tipo}:checked):has(#r-${anillo}:checked)`; }``.
+
+Los colores, leyendas, rótulos y líneas siguen al selector; **los tooltips no**: son atributos y el CSS no los cambia, así que la capa de hover propia de la página le pide el texto a `activeTip(elemento)`: sube hasta la marca, lee qué vista está mostrando el CSS (los selectores están en el `<style>` del mapa y se prueban con `matches()`) y devuelve el tooltip de esa vista, o `null`. Sin enlazar nada ni cambiar atributos:
+
+```js
+import { activeTip } from 'plotagents/views';
+document.addEventListener('pointerover', (e) => { const t = activeTip(e.target); if (t) showCard(t, e); });
+```
+
+`currentView(svg)` responde lo mismo también con `viewSelector`. Dejar `bindViews` sobre los mismos radios (para pasar el tooltip de cada vista a `data-tip`) sigue funcionando. Con `viewSelector`, `setView` sigue cambiando los tooltips pero ya no repinta el mapa.
 
 **El mundo.** Los países calzan por ISO-2 (`"CL"`), ISO-3 o nombre. `microstates: true` dibuja como punto los estados demasiado chicos para tener contorno a esta escala (Singapur, Malta, Baréin, Hong Kong…; `"all"` los dibuja todos); las líneas llegan a ellos como a cualquier país. Las **líneas** siguen siendo lo que eran: una relación, no una ruta.
 
@@ -506,7 +575,7 @@ Un mapa ya calculado (el espacio de productos, una red de conocimiento) suele pe
 | `stretch` | Sólo con `layout: "preset"`: x e y se escalan por separado para llenar el área, para posiciones ya normalizadas por eje (MDS en 0–1). |
 | `minRadius` | Radio mínimo de un nodo en px (2,5 por omisión). |
 | `labelWidth` | Ancho máximo del nombre de un nodo en px antes de cortarlo con «…» (150 por omisión). |
-| `edgeTip` | `false` no escribe tooltip en las aristas (`tooltip: false` también las deja sin él). Cientos de aristas con su propio texto pesan más que el dibujo. |
+| `edgeTip` | `false` no escribe tooltip en las aristas (`tooltip: false` también las deja sin él). Cientos de aristas con su propio texto pesan más que el dibujo. El tooltip de una arista nombra sus dos nodos como lo hacen sus propios tooltips: con `tooltip: { title: "full" }`, por ese campo de `nodes` (el nombre entero); si no, por su rótulo. |
 | `href` | Un campo de `nodes` con una URL: cada nodo es un enlace. |
 
 ### `chord`
@@ -526,19 +595,23 @@ Categorías `x`, `y` y `value`. Rampa secuencial por defecto; `midpoint` (o `div
 | Opción | Qué hace |
 |---|---|
 | `colorScale: { colors, breaks }` | Clases discretas en vez de un degradado ([escalas de color](colorscales.md#clases)); la leyenda pasa a ser una clave escalonada con los cortes escritos debajo, con `format`. |
-| `midClass: "neutral"` | Con cortes alrededor de 0, la clase que contiene el 0 va en el tinte neutro: lo que casi no se mueve no se pinta. `midClass: { color }` la pinta en ese color, así un parche de piel la fija sin reemplazar el tema. |
+| `midClass: "neutral"` | Con cortes alrededor de 0, la clase que contiene el 0 va en el tinte neutro: lo que casi no se mueve no se pinta. `midClass: { color }` la pinta en ese color, así un parche de piel la fija sin reemplazar el tema. Con `midClass`, `colorScale.colors` puede traer además un color por corte (uno menos que las clases): los colores divergentes sin el del medio, p. ej. una paleta divergente de 6 con 6 cortes. El color del medio se inserta en la posición k = número de cortes negativos (contando desde arriba con `reverse`). Pide que el 0 quede estrictamente dentro de los cortes y no sea un corte; si no, la cuenta tiene que calzar como siempre. |
 | `missingLabel` | Lo que dice el tooltip de una celda sin valor (`"—"` por omisión): `"sin dato"`. |
 | `missing` | Celdas sin valor: `"tint"` (por defecto), `"plain"` (sólo el borde), `"hatch"` (rayado de «sin dato») o `"gap"` (nada). |
 | `floor` / `ceiling` | Los valores bajo / sobre se dibujan como celdas vacías: el valor existe (el tooltip lo muestra), pero no se colorea ni estira la escala. |
 | `emptyRow` | Texto escrito de lado a lado en una fila sin ningún valor (`"sin dato"`), en vez de una fila de celdas vacías. |
 | `xGroup` / `yGroup` | Agrupa columnas / filas consecutivas: una banda teñida con el nombre del grupo junto al eje. Un nombre que no cabe se corta, y va entero en su tooltip. |
 | `groupColors` | `{ [grupo]: color }`: cada grupo con color lleva una franja de 3 px de su color en el borde de su banda que mira a la grilla (el matiz de una familia bajo sus sectores), en vez del tinte alterno. |
+| `groupStripe` | Dónde va la franja de `groupColors`: `"grid"` (por omisión) en la banda de grupos, o `"labels"` en el borde de la grilla del lado de los rótulos, entre los rótulos y las celdas (sobre la grilla con `xLabelPosition: "top"`, a su izquierda en las filas). La banda de grupos queda entonces sólo con los nombres. |
+| `groupLabels` | `false` quita la banda de nombres de grupo (en un teléfono se leen «Indus…», «Co…»). Con `groupColors` las franjas quedan, en el borde de la grilla junto a los rótulos (como `groupStripe: "labels"`), y cada una lleva el nombre de su grupo en un tooltip. |
 | `cornerLabel` | Un título en la esquina vacía donde se encuentran los rótulos de fila y de columna: `"nació en ↓ / vive en →"`; `"\n"` lo parte en líneas. La columna de rótulos de fila se ensancha para que quepa (con el mismo tope); lo que no cabe se corta y va entero en el tooltip. |
 | `xTicks` / `yTicks` | `{ every: N }`: rotula una de cada N columnas / filas (los años de diez en diez, por ejemplo). |
 | `rowTip` | Tooltip del rótulo de cada fila, desde este campo: lo que es de toda la fila y no tiene que repetirse en cada celda. Desde JS, también una función del rótulo. |
 | `rowHref` / `colHref` | Los rótulos de fila / columna enlazan a la URL de este campo (sólo rutas y http(s)). Desde JS, también una función del rótulo. |
 | `xLabelAngle`, `xLabelPosition` | Rótulos de columna girados (`-90` de pie, `-45` inclinados) cuando no caben de lado, bajo la grilla (por defecto) o sobre ella (`"top"`). La franja crece lo necesario; un rótulo cortado lleva su nombre entero en el tooltip. |
 | `cellGap` | Aire entre celdas en px (`2` por defecto); `0` las junta con esquinas rectas; `[x, y]` por eje. |
+| `rowLabelWidth` | Tope de la columna de rótulos de fila: px (`200`) o fracción del ancho (`0.45`); por omisión `0.3`. Los nombres más largos se cortan, enteros en el tooltip. |
+| `yLabelPosition` | `"above"` escribe el nombre de cada fila sobre ella, a todo el ancho, y quita la columna de rótulos: en un teléfono las celdas tienen todo el ancho. |
 | `diagonal` | Las celdas con `x` igual a `y` (se quedó en la misma región) van aparte: su propio color, fuera de la escala (una diagonal enorme no aplana el resto), una entrada en la leyenda y una línea en el tooltip. `true`, un rótulo o `{ label, color, opacity }`. Un valor que falta sigue siendo «sin dato». |
 | `cellColor` | Un campo que nombra la clase de cada celda («Revisada»); esas celdas toman `colors[clase]`, fuera de la escala, con su entrada en la leyenda y su línea en el tooltip. Un valor escrito como color se usa tal cual. |
 | `labelFormat` | Formato sólo del numeral dentro de las celdas (tooltip y leyenda siguen con `format`). Una función que devuelve `""` deja la celda sin cifra. |
@@ -556,6 +629,8 @@ plot({ type: 'heatmap', data, x: 'vive', y: 'nacio', value: 'personas',
 `nodes: [{ id, label, sub, color, column, tip }]` separa el id del rótulo: el mismo lugar puede estar en dos etapas sin fundirse ni formar un ciclo; `sub` es la segunda línea bajo el nombre y `column` fija la etapa. `order: "given"` respeta el orden de `nodes`, `stages: ["Región", "Aduana", "País"]` rotula las columnas, `linkColor: "source" | "target"` (o uno por etapa) colorea los flujos, y `colors["origen→destino"]` fija uno. Los trazos de los flujos van con dos decimales; `pathPrecision: 1` (o 0) escribe menos.
 
 Muchos nodos chicos quedan a pocos píxeles unos de otros y sus nombres se enciman. `relax: true` separa los rótulos de cada columna: todo nodo lleva su nombre y su segunda línea, cada rótulo se corre lo mínimo para quedar a 31 px de sus vecinos (un número fija otra distancia; bajo 28 px el rótulo es de una línea) y el que quedó lejos de su nodo lleva una guía fina hasta él. Sin `height`, el gráfico crece hasta que caben; con `height`, los que no caben pasan a una línea y luego se aprietan.
+
+Las columnas de rótulos de los extremos ocupan a lo más el 22 % del ancho cada una. `labelWidth` fija ese tope: px (`240`) o fracción del ancho (`0.3`), un número para ambos lados, `[izquierda, derecha]` o `{ left, right }`.
 
 ### `wordcloud` (`words`, `tagcloud`, `nube`)
 
@@ -614,7 +689,7 @@ plot({
 | `date` | Fecha legible en el idioma del gráfico | Fechas ISO |
 | `link` | Enlace subrayado: `http(s)` y `mailto` abren en otra pestaña; una ruta del sitio (`"/es/…"`, `"./x"`, `"#y"`) enlaza en la misma; lo demás es texto. `text: 'campo'` muestra otro campo en vez de la URL | URLs |
 | `rank` | Posición según el orden actual | `rank: true` |
-| `range` | Un riel: el valor de la fila como punto sobre `min`–`max`, una `band: [lo, hi]` sombreada, una muesca en la `median` y una marca de referencia `ref` (cada una, un campo o un número fijo). El tooltip lista cada parte; `refLabel` y `bandLabel` las nombran. `scale: "row"` da a cada fila su propia escala (indicadores en unidades distintas); por defecto, una escala para la columna. `refs: [{ field \| value, label }]` agrega varias marcas con su rótulo; `clip: true` recorta la escala a mín–máx y `domain: [desde, hasta]` (números o campos, p. ej. p5–p95) a cualquier tramo, y lo que cae pasado un extremo es un chevrón; `minLabel`, `maxLabel`, `medianLabel`, `domainLabel` nombran las partes. Una fila sin `min`/`max` en una columna que los tiene escribe sólo su cifra. El mismo dibujo que el tipo `rail` | — |
+| `range` | Un riel: el valor de la fila como punto sobre `min`–`max`, una `band: [lo, hi]` sombreada, una muesca en la `median` y una marca de referencia `ref` (cada una, un campo o un número fijo). El tooltip lista cada parte; `refLabel` y `bandLabel` las nombran. `scale: "row"` da a cada fila su propia escala (indicadores en unidades distintas); por defecto, una escala para la columna. `refs: [{ field \| value, label }]` agrega varias marcas con su rótulo; `clip: true` recorta la escala a mín–máx y `domain: [desde, hasta]` (números o campos, p. ej. p5–p95) a cualquier tramo, y lo que cae pasado un extremo es un chevrón; `minLabel`, `maxLabel`, `medianLabel`, `domainLabel` nombran las partes; `outsideLabel` dice cómo cae una pasado un extremo y `halo: false` quita el anillo del punto. Una fila sin `min`/`max` en una columna que los tiene escribe sólo su cifra. El mismo dibujo que el tipo `rail` | — |
 | `text`, `number` | Texto (se divide en 2–3 líneas) y números simples | Todo lo demás |
 
 | Opción | Significado |
