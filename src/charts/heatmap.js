@@ -8,7 +8,7 @@ import { ramp, textOn, isColor, mix } from '../theme.js';
 import { extent } from '../stats.js';
 import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, aggregate, humanize, push } from '../data.js';
 import { xLabels, groupRuns, groupBandX, groupBandY, groupBandWidth, GROUP_BAND } from '../axes.js';
-import { createFrame, hash, chartId, SIZES } from '../frame.js';
+import { createFrame, chartId, SIZES } from '../frame.js';
 import { binnedScale, withMidClass } from '../colorscales.js';
 import { isEn } from '../i18n.js';
 import { ctx } from '../context.js';

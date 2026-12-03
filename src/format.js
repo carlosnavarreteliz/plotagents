@@ -232,3 +232,16 @@ export function formatDate(ms, unit, locale = 'es', withYear = true) {
   if (l === 'de') return `${day}. ${m}${withYear ? ' ' + y : ''}`;
   return `${day} ${m}${withYear ? ' ' + y : ''}`;
 }
+
+/** Una parte de un total como porcentaje: 1 decimal bajo 10 %, «<0,1%» para una parte que no es cero. */
+export function shareFmt(locale) {
+  return (v, total) => {
+    const p = total > 0 ? (v / total) * 100 : 0;
+    // Una parte que no es cero no se escribe «0 %»: se dice que es menos de 0,1 %.
+    if (p > 0 && p < 0.05) return '<' + formatNumber(0.1, 1, locale) + '%';
+    return formatNumber(p, p < 1 ? 1 : p < 10 ? 1 : 0, locale, true) + '%';
+  };
+}
+
+/** Con signo: «+3», «−3», «0» (el menos tipográfico). */
+export const signed = (f) => (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));

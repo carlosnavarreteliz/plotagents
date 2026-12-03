@@ -3,11 +3,11 @@
 // más profundos, encabezados de grupo cuando hay espacio y etiquetas que solo
 // aparecen si caben. Drill-down: data-drill + spec.focus.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip, linkWrap } from '../svg.js';
+import { el, g, text, linkWrap } from '../svg.js';
 import { measure, wrap, truncate } from '../text.js';
 import { makeFormat } from '../format.js';
 import { textOn, ramp } from '../theme.js';
-import { formatNumber } from '../format.js';
+import { formatNumber, signed } from '../format.js';
 import { humanize, ensureData, highlightSet } from '../data.js';
 import { createFrame } from '../frame.js';
 import { binnedScale } from '../colorscales.js';
@@ -96,7 +96,7 @@ export function treemap(spec, theme) {
   // Leyenda del primer nivel visible, con su participación: la leyenda también informa.
   let legend = [];
   if (byChange && spec.legend !== false) {
-    const lab = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatNumber(Math.abs(v) * 100, 0, locale)}%`;
+    const lab = signed((v) => formatNumber(v * 100, 0, locale) + '%');
     const ttl = (en ? 'Change' : 'Variación') + (prevLabel ? ' vs ' + prevLabel : '');
     legend = bins
       ? [{ type: 'steps', colors: bins.colors, labels: bins.breaks.map(lab), title: ttl }]

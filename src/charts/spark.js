@@ -6,17 +6,17 @@
 // (108 × 26) y no tiene tamaño mínimo. Un punto marca el último valor. Con
 // `series`, hasta unas pocas líneas comparten la misma escala.
 import { tipper } from '../tooltip.js';
-import { el, g, tip, r2 } from '../svg.js';
+import { el, g, r2 } from '../svg.js';
 import { makeFormat } from '../format.js';
 import { colorMap } from '../theme.js';
 import { extent } from '../stats.js';
 import { ensureData, requireField, uniq, num, fieldKind, xValue, inferXY, PlotError } from '../data.js';
 import { createFrame } from '../frame.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 export function spark(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const TT = tipper(spec, data, locale);
   const inf = inferXY(spec, data);

@@ -2,12 +2,12 @@
 // resto se agrupa en "Otros"). Etiquetas dentro cuando caben, afuera con
 // líneas guía sin choques, o como tabla-leyenda al lado. Media dona opcional.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip, arcPath } from '../svg.js';
+import { el, g, text, arcPath } from '../svg.js';
 import { measure, truncate } from '../text.js';
-import { makeFormat, formatNumber } from '../format.js';
+import { makeFormat, shareFmt } from '../format.js';
 import { colorMap, textOn, halo } from '../theme.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, PlotError, highlightSet } from '../data.js';
-import { createFrame, hash, chartId } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { dashedMatcher, hatcher, dashedDefaultLabel, DASH } from '../dashed.js';
 import { ctx } from '../context.js';
 import { isEn } from '../i18n.js';
@@ -52,7 +52,8 @@ export function donut(spec, theme) {
   const cmap = colorMap(slices.filter((s) => !s.other).map((s) => s.k), theme, spec.colors);
   const hl = highlightSet(spec);
   const colorOf = (s) => (s.other ? theme.other : hl && !hl.has(s.k) ? theme.dim : cmap.get(s.k));
-  const pct = (v) => formatNumber((v / (total || 1)) * 100, (v / (total || 1)) * 100 < 10 ? 1 : 0, locale, true) + '%';
+  const share = shareFmt(locale);
+  const pct = (v) => share(v, total);
   // Segmentos punteados: rayado del mismo color (p. ej. una parte estimada).
   const dm = dashedMatcher(spec, data, labelF, null);
   const isDashed = (s) => !!(dm && !s.other && dm(s.k));

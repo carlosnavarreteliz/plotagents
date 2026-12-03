@@ -24,16 +24,16 @@ import { el, g, text, linkWrap, esc } from '../svg.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat, formatNumber } from '../format.js';
 import { niceDomain } from '../scale.js';
-import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, PlotError } from '../data.js';
+import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, PlotError, highlightSet, push } from '../data.js';
 import { createFrame } from '../frame.js';
 import { gridX } from '../axes.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 const F = Number.isFinite;
 
 export function ribbon(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const fields = fieldsOf(data);
   const rowF = spec.row ?? spec.y ?? 'row';
@@ -48,10 +48,12 @@ export function ribbon(spec, theme) {
 
   // Las filas: en el orden de `rows`, y después las que sólo traen los datos.
   const meta = new Map((Array.isArray(spec.rows) ? spec.rows : []).map((r) => [String(r.id), r]));
-  const ids = uniq([...meta.keys(), ...data.map((r) => String(r[rowF]))]).filter((id) => data.some((r) => String(r[rowF]) === id));
+  const byRow = new Map();
+  for (const r of data) push(byRow, String(r[rowF]), r);
+  const ids = uniq([...meta.keys(), ...byRow.keys()]).filter((id) => byRow.has(id));
   if (!ids.length) throw new PlotError(en ? 'The ribbon has no rows.' : 'La cinta no tiene filas.', en ? 'Pass rows with a `row`, a `label` and a positive `value`.' : 'Pasa filas con `row`, `label` y un `value` positivo.');
   const rows = ids.map((id) => {
-    const parts = data.filter((r) => String(r[rowF]) === id && F(num(r[valueF])) && num(r[valueF]) > 0);
+    const parts = byRow.get(id).filter((r) => F(num(r[valueF])) && num(r[valueF]) > 0);
     const total = parts.reduce((s, r) => s + num(r[valueF]), 0);
     const m = meta.get(id) || {};
     return { id, parts, total, label: m.label ?? id, note: m.note ?? '', href: m.href };
@@ -69,7 +71,7 @@ export function ribbon(spec, theme) {
   const labelSize = small ? 11.5 : 12.5;
   const noteSize = small ? 10.5 : 11.5;
   const partSize = small ? 10 : 11;
-  const hl = spec.highlight === undefined || spec.highlight === null ? null : new Set([].concat(spec.highlight).map(String));
+  const hl = highlightSet(spec);
 
   // Medianil izquierdo: el rótulo más largo (con tope); derecho: el total y su
   // nota, que van pegados al final de cada fila.

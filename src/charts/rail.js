@@ -19,14 +19,14 @@ import { el, g, text } from '../svg.js';
 import { makeFormat } from '../format.js';
 import { ensureData, humanize } from '../data.js';
 import { createFrame } from '../frame.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 import { railAccessors, railAccessor, railValues, railExtent, railMarks, railTip, textOf } from '../rail.js';
 
 const F = Number.isFinite;
 
 export function rail(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   // Una sola fila: la primera de `data`, o ninguna si todo viene como número.
   const data = Array.isArray(spec.data) && spec.data.length ? ensureData(spec) : [];
   const row = data[0] ?? {};

@@ -1,14 +1,14 @@
 // Dispersión y burbujas: relación entre dos variables numéricas, con tamaño
 // opcional (área proporcional), escalas log y línea de tendencia.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip, dotLayer, hitsAny } from '../svg.js';
+import { el, g, text, dotLayer, hitsAny } from '../svg.js';
 import { measure } from '../text.js';
 import { makeFormat } from '../format.js';
 import { niceDomain, niceStep, linear, log, logDomain } from '../scale.js';
 import { colorMap, halo } from '../theme.js';
 import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, PlotError, highlightSet } from '../data.js';
 import { gridX, ticksWidth, refLinesY, refLinesX, yAxisMargin, yAxisTop, yGrid, yTickLabels, quietCorner, isInside, xBaseline } from '../axes.js';
-import { createFrame, SIZES, hash, chartId } from '../frame.js';
+import { createFrame, SIZES, chartId } from '../frame.js';
 import { extent, sum } from '../stats.js';
 import { ctx } from '../context.js';
 import { isEn } from '../i18n.js';

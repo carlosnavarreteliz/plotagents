@@ -2,7 +2,7 @@ import { parseRgb } from '../rgb.js';
 // Barras y columnas: simples, agrupadas, apiladas y apiladas al 100%.
 // Orientación automática: columnas para pocas categorías cortas o tiempo,
 // barras horizontales cuando las etiquetas son largas o hay muchas.
-import { el, g, text, barPath, tip, linkWrap } from '../svg.js';
+import { el, g, text, barPath, linkWrap } from '../svg.js';
 import { tipper } from '../tooltip.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat } from '../format.js';
@@ -11,7 +11,7 @@ import { colorMap } from '../theme.js';
 import { ensureData, inferXY, requireField, melt, uniq, aggregate, num, fieldKind, humanize, highlightSet, push } from '../data.js';
 import { objList, gridY, gridX, xLabels, calendarSteps, ticksWidth, refLinesY, refLinesX, groupRuns, groupBandX, groupBandY, groupBandWidth, GROUP_BAND } from '../axes.js';
 import { mean, sd, meanCI, sum } from '../stats.js';
-import { createFrame, SIZES, hash, chartId } from '../frame.js';
+import { createFrame, SIZES, chartId } from '../frame.js';
 import { parseDate, formatDate } from '../format.js';
 import { dashedMatcher, fromTest, hatcher, dashedAttrs, dashedDefaultLabel } from '../dashed.js';
 import { ctx } from '../context.js';

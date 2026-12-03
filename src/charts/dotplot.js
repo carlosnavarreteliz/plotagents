@@ -16,11 +16,11 @@ import { extent, MAX_BINS } from '../stats.js';
 import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, PlotError, highlightSet } from '../data.js';
 import { createFrame } from '../frame.js';
 import { xLabels } from '../axes.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 export function dotplot(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const fields = fieldsOf(data);
   const x = spec.x ?? spec.value ?? fields.find((f) => fieldKind(data, f) === 'number') ?? fields[0];

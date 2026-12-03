@@ -3,7 +3,7 @@
 // Etiquetas SIEMPRE al final de cada línea: si chocan se separan y una línea
 // guía fina las une con su punto. El eje y va por dentro para ganar ancho.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip, polyline, barPath } from '../svg.js';
+import { el, g, text, polyline, barPath } from '../svg.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat, formatDate, parseDate, formatNumber } from '../format.js';
 import { niceDomain, linear, log, logDomain, timeTicks, dateUnit, niceStep, intStep, halfUnit } from '../scale.js';
@@ -260,7 +260,7 @@ export function line(spec, theme, variant = 'line') {
   const CG = 1.5;
   const innerW0 = Math.max(80, area.w - leftM - endW);
   const groupAt = new Map();
-  if (loose) for (const l of m.lines) for (const p of l.points) if (Number.isFinite(p.y)) { if (!groupAt.has(p.x)) groupAt.set(p.x, []); groupAt.get(p.x).push(l.key); }
+  if (loose) for (const l of m.lines) for (const p of l.points) if (Number.isFinite(p.y)) push(groupAt, p.x, l.key);
   const dotR = loose && !cols ? (+spec.dotRadius > 0 ? +spec.dotRadius : (M.pointRadius ?? 4) + 0.5) : 0;
   let barW = 0, half = 0;
   if (cols) {

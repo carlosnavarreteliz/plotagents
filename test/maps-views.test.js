@@ -100,7 +100,7 @@ test('views: one geometry, the first view in the attributes, the others as class
   const root = svg.match(/^<svg[^>]*>/)[0];
   assert.equal(attr(root, 'data-view'), 'a');
   assert.equal(attr(root, 'data-views'), 'a b c');
-  assert.match(attr(root, 'class'), /^pa-chart pa-views pa-v[0-9a-z]+$/);
+  assert.match(attr(root, 'class'), /^pa-chart pa-views pa-v-[0-9a-z]+$/);
   const r = regions(svg);
   assert.equal(r.length, 10); // la geometría una sola vez
   assert.match(attr(r[0], 'class'), /^pa-m pv1-\d+ pv2-\d+$/);

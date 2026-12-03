@@ -22,7 +22,7 @@ import { timeTicks, niceStep, linear } from '../scale.js';
 import { colorMap, ramp, textOn, readable } from '../theme.js';
 import { ensureData, requireField, num, uniq, fieldsOf, fieldKind, PlotError, highlightSet, push } from '../data.js';
 import { objList, xLabels } from '../axes.js';
-import { createFrame, hash, chartId } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { dashedMatcher, hatcher, dashedAttrs, dashedDefaultLabel, truthy } from '../dashed.js';
 import { esEn as T, isEn } from '../i18n.js';
 

@@ -3,13 +3,13 @@
 // Opcional: comparación con otro periodo como contorno escalonado.
 import { tipper } from '../tooltip.js';
 import { sum } from '../stats.js';
-import { el, g, text, tip, barPath } from '../svg.js';
+import { el, g, text, barPath } from '../svg.js';
 import { measure, truncate } from '../text.js';
-import { makeFormat, formatNumber } from '../format.js';
+import { makeFormat, shareFmt } from '../format.js';
 import { niceStep, linear } from '../scale.js';
-import { colorMap, readable } from '../theme.js';
+import { colorMap, readable, halo } from '../theme.js';
 import { ensureData, requireField, num, uniq, fieldsOf, fieldKind, PlotError } from '../data.js';
-import { createFrame, chartId, hash } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { esEn as T, isEn } from '../i18n.js';
 import { hatcher, dashedAttrs } from '../dashed.js';
 import { viewSelectorOf, viewCSS, checkViews } from '../viewcss.js';
@@ -73,7 +73,8 @@ export function pyramid(spec, theme) {
   // Una función de formato manda también en porcentajes (recibe la fracción, 0–1).
   const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, allV);
   const TT = tipper(spec, rows, locale);
-  const share = (v) => formatNumber((v / total) * 100, (v / total) * 100 < 10 ? 1 : 0, locale, true) + '%';
+  const shareOf = shareFmt(locale);
+  const share = (v) => shareOf(v, total);
 
   const cmap = colorMap(sides, theme, spec.colors);
   const colorOf = (s) => cmap.get(s);
@@ -113,28 +114,11 @@ export function pyramid(spec, theme) {
   const tf = fmt.tick(nd.step);
   const tsize = theme.type?.axis ?? 11.5;
   const ticks = len.ticks(nd.step).filter((t) => t <= dmax + 1e-9 && len(t) + measure(tf(t), tsize) / 2 <= halfW + 2);
-  const gridParts = [];
-  for (const t of ticks) {
-    for (const [x, anchor] of [[cx0 - len(t), 'middle'], [cx1 + len(t), 'middle']]) {
-      const px = Math.round(x) + 0.5;
-      gridParts.push(el('line', { x1: px, x2: px, y1: plotTop - 4, y2: plotTop + plotH, stroke: t === 0 ? theme.axis : theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
-      if (t === 0 && anchor) continue;
-      gridParts.push(text(px, plotTop + plotH + 16, tf(t), { fill: theme.muted, fontSize: theme.type?.axis ?? 11.5, textAnchor: anchor }));
-    }
-  }
-  body.push(g({ class: 'pa-grid' }, gridParts));
+  body.push(g({ class: 'pa-grid' }, mirrorGrid(ticks, len, cx0, cx1, plotTop, plotH, tf, tsize, theme)));
 
   // Encabezados: nombre de cada lado en su color (legible) y su participación.
   const sideTot = (s) => ages.reduce((a, ag) => a + (cur.get(ag + '\u0000' + s) || 0), 0);
-  sides.forEach((s, k) => {
-    const lab = truncate(s, Math.max(30, halfW - 70), 13, 600); // nombres largos no se salen del lienzo
-    const sh = share(sideTot(s)) ;
-    const hx = k === 0 ? cx0 - 2 : cx1 + 2;
-    const anchor = k === 0 ? 'end' : 'start';
-    const tw = measure(lab, 13, 600);
-    body.push(text(hx, area.y + 14, lab, { fill: readable(colorOf(s), theme), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
-    body.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, area.y + 14, sh, { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
-  });
+  body.push(...sideHeaders(sides, (s) => readable(colorOf(s), theme), (s) => share(sideTot(s)), cx0, cx1, area.y + 14, halfW, theme));
 
   // Barras
   top.forEach((a, i) => {
@@ -346,7 +330,7 @@ function pyramidLayers(spec, theme) {
 
   const fmt = pct && typeof spec.format !== 'function' ? makeFormat({ type: 'percent', scale: 100, decimals: spec.format?.decimals }, locale) : makeFormat(spec.format, locale, [vmax]);
   const fmtRaw = pct && typeof spec.format !== 'function' ? fmt : makeFormat(spec.format, locale, models.map((m) => m.total));
-  const pctTxt = (v, t) => formatNumber((v / t) * 100, (v / t) * 100 < 10 ? 1 : 0, locale, true) + '%';
+  const pctTxt = shareFmt(locale);
   const cmap = colorMap(sides, theme, spec.colors);
   const H = hatcher(theme, chartId(spec, 'dash'));
   const cmpLabel = spec.compareLabel ?? T(locale, 'Comparación', 'Comparison');
@@ -396,12 +380,7 @@ function pyramidLayers(spec, theme) {
   // Grilla y marcas del valor (comunes a todas las vistas); edades al medio.
   const tf = fmt.tick(nd.step);
   const ticks = len.ticks(nd.step).filter((t) => t <= dmax + 1e-9 && len(t) + measure(tf(t), ageSize) / 2 <= halfW + 2);
-  const gridParts = [];
-  for (const t of ticks) for (const x of [cx0 - len(t), cx1 + len(t)]) {
-    const px = Math.round(x) + 0.5;
-    gridParts.push(el('line', { x1: px, x2: px, y1: plotTop - 4, y2: plotTop + plotH, stroke: t === 0 ? theme.axis : theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
-    if (t !== 0) gridParts.push(text(px, plotTop + plotH + 16, tf(t), { fill: theme.muted, fontSize: ageSize, textAnchor: 'middle' }));
-  }
+  const gridParts = mirrorGrid(ticks, len, cx0, cx1, plotTop, plotH, tf, ageSize, theme);
   if (perYear) for (const a of ageTicks) gridParts.push(text((cx0 + cx1) / 2, +(yAge(a) + ageSize * 0.36).toFixed(1), String(a), { fill: theme.lede, fontSize: ageSize, fontWeight: 500, textAnchor: 'middle' }));
   else rows.forEach((a) => { const b = { label: a }; const { by } = band(b); gridParts.push(text((cx0 + cx1) / 2, by + bh / 2 + ageSize * 0.36, a, { fill: theme.lede, fontSize: ageSize, fontWeight: 500, textAnchor: 'middle' })); });
   if (perYear && spec.xLabel !== false) {
@@ -441,7 +420,7 @@ function pyramidLayers(spec, theme) {
       const mid = (r.y0 + r.y1) / 2, hh = Math.max(3.5, (r.y1 - r.y0) / 2);
       const d = `M${xe.toFixed(1)},${(mid - hh).toFixed(1)}L${(xe + dir * 5).toFixed(1)},${mid.toFixed(1)}L${xe.toFixed(1)},${(mid + hh).toFixed(1)}Z`;
       out.push(el('path', { d, fill: r.c, class: 'pa-over', 'pointer-events': 'none' }));
-      out.push(text(+(xe - dir * 1).toFixed(1), +(mid - hh - 4).toFixed(1), fmt(r.v), { fill: readable(r.c, theme), fontSize: ageSize - 1, fontWeight: 600, textAnchor: k === 0 ? 'start' : 'end', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round', class: 'pa-over', 'pointer-events': 'none' }));
+      out.push(text(+(xe - dir * 1).toFixed(1), +(mid - hh - 4).toFixed(1), fmt(r.v), { fill: readable(r.c, theme), fontSize: ageSize - 1, fontWeight: 600, textAnchor: k === 0 ? 'start' : 'end', ...halo(theme), class: 'pa-over', 'pointer-events': 'none' }));
     }
     return out.join('');
   };
@@ -450,13 +429,7 @@ function pyramidLayers(spec, theme) {
     const TT = tipper(L.s, m.data, locale);
     const parts = [];
     const sideTot = (sd) => m.known.concat(m.unknown).reduce((a, b) => a + (b.v.get(sd) || 0), 0);
-    sides.forEach((sd, k) => {
-      const hx = k === 0 ? cx0 - 2 : cx1 + 2;
-      const anchor = k === 0 ? 'end' : 'start';
-      const tw = measure(sd, 13, 600);
-      parts.push(text(hx, area.y + 14, sd, { fill: readable(cmap.get(sd), theme), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
-      parts.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, area.y + 14, pctTxt(sideTot(sd), m.total), { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
-    });
+    parts.push(...sideHeaders(sides, (sd) => readable(cmap.get(sd), theme), (sd) => pctTxt(sideTot(sd), m.total), cx0, cx1, area.y + 14, halfW, theme));
     const over = [[], []];
     for (const b of m.known) {
       if (!perYear && !rows.includes(b.label)) continue;
@@ -480,7 +453,7 @@ function pyramidLayers(spec, theme) {
       // El tramo abierto se nombra (con `perYear` el medio lleva edades, no tramos).
       if (b.open && perYear) {
         const w = len(Math.min(shown(m, b, sides[1]), dmax));
-        parts.push(text(cx1 + w + 6, +((bd.y0 + bd.y1) / 2 + 4).toFixed(1), b.label, { fill: theme.muted, fontSize: ageSize - 1, fontStyle: 'italic', stroke: theme.surface, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' }));
+        parts.push(text(cx1 + w + 6, +((bd.y0 + bd.y1) / 2 + 4).toFixed(1), b.label, { fill: theme.muted, fontSize: ageSize - 1, fontStyle: 'italic', ...halo(theme) }));
       }
     }
     over.forEach((o, k) => { if (o.length) parts.push(overMarks(o, k)); });
@@ -505,7 +478,32 @@ function pyramidLayers(spec, theme) {
   else desc += sides.map((sd) => `${sd} ${pctTxt(layers[0].m.known.concat(layers[0].m.unknown).reduce((a, b) => a + (b.v.get(sd) || 0), 0), layers[0].m.total)}`).join(', ') + '.';
   if (!hasViews) return frame.finish(body, { desc, type: 'pyramid', defs: H.defs() });
   const ids = layers.map((L) => L.id);
-  const scope = 'pa-v' + Math.abs(hash([spec.title, frame.width, ...layers.map((L) => `${L.id}:${L.m.total}:${L.m.known.length}`)].join('|'))).toString(36);
+  const scope = chartId(spec, 'v');
   const css = viewCSS(scope, ids, viewSelectorOf(spec, locale));
   return frame.finish(body, { desc, type: 'pyramid', defs: H.defs(), css, root: { class: `pa-views ${scope}`, 'data-view': ids[0], 'data-views': ids.join(' ') } });
+}
+
+/** Grilla simétrica de una pirámide: una línea por marca a cada lado del centro, con su cifra abajo (el cero, una vez). */
+function mirrorGrid(ticks, len, cx0, cx1, top, h, tf, fontSize, theme) {
+  const out = [];
+  for (const t of ticks) for (const x of [cx0 - len(t), cx1 + len(t)]) {
+    const px = Math.round(x) + 0.5;
+    out.push(el('line', { x1: px, x2: px, y1: top - 4, y2: top + h, stroke: t === 0 ? theme.axis : theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
+    if (t !== 0) out.push(text(px, top + h + 16, tf(t), { fill: theme.muted, fontSize, textAnchor: 'middle' }));
+  }
+  return out;
+}
+
+/** Encabezados: el nombre de cada lado en su color (recortado: un nombre largo no se sale del lienzo) y su participación. */
+function sideHeaders(sides, colorOf, shareOf, cx0, cx1, y, halfW, theme) {
+  const out = [];
+  sides.forEach((s, k) => {
+    const lab = truncate(s, Math.max(30, halfW - 70), 13, 600);
+    const hx = k === 0 ? cx0 - 2 : cx1 + 2;
+    const anchor = k === 0 ? 'end' : 'start';
+    const tw = measure(lab, 13, 600);
+    out.push(text(hx, y, lab, { fill: colorOf(s), fontSize: 13, fontWeight: 600, textAnchor: anchor }));
+    out.push(text(k === 0 ? hx - tw - 6 : hx + tw + 6, y, shareOf(s), { fill: theme.muted, fontSize: 12, textAnchor: anchor }));
+  });
+  return out;
 }

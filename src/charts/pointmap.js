@@ -14,7 +14,7 @@ import { makeFormat, formatNumber } from '../format.js';
 import { colorMap, ramp, hexToRgb, mix } from '../theme.js';
 import { isHex } from '../rgb.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, PlotError, highlightSet } from '../data.js';
-import { createFrame, hash, chartId } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { getGeo, registeredGeo } from '../geo/registry.js';
 import { pathD, rings } from '../geo/projection.js';
 import { esEn as T, isEn } from '../i18n.js';

@@ -131,7 +131,7 @@ test('views[].markers: one batch of points per view, in its pv group; markers: f
   assert.equal(by(2), '');
   // Las vistas ocultas se esconden con la regla de siempre.
   assert.match(css(svg), /\.pv1,[^{]*\{display:none\}/);
-  assert.match(css(svg), /#m:has\(input\[value=b\]:checked\) \.pa-v[a-z0-9]+ \.pv1\{display:inline\}/);
+  assert.match(css(svg), /#m:has\(input\[value=b\]:checked\) \.pa-v-[a-z0-9]+ \.pv1\{display:inline\}/);
   // Sin marcadores propios en ninguna vista: los del spec, una vez, como siempre.
   const shared = plot({ ...base, views: [{ id: 'a' }, { id: 'b', value: 'b' }], markers: { data: pts, lon: 'x', lat: 'y', labels: false } });
   assert.equal(dots(shared).length, 3);

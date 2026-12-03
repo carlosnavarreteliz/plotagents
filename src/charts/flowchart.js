@@ -6,10 +6,10 @@ import { el, g, text, tip } from '../svg.js';
 import { measure, wrap, truncate } from '../text.js';
 import { colorMap, readable, textOn, mix } from '../theme.js';
 import { ensureData, uniq, PlotError } from '../data.js';
-import { createFrame, hash, chartId } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { esEn as T, isEn } from '../i18n.js';
 
-const FS = 12.5, LH = 16, EDGE_FS = 11;
+const FS = 12.5, EDGE_FS = 11;
 
 export function flowchart(spec, theme) {
   const locale = spec.locale || 'es';

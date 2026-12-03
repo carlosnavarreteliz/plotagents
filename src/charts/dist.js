@@ -8,7 +8,7 @@ import { niceDomain, niceStep, linear, log, logDomain, intStep } from '../scale.
 import { colorMap, halo } from '../theme.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, uniq, humanize, PlotError, highlightSet } from '../data.js';
 import { yAxisMargin, yAxisTop, yGrid, yTickLabels, gridX, ticksWidth, xBaseline } from '../axes.js';
-import { createFrame, hash as hashStr, chartId } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { ctx } from '../context.js';
 import { histogram as binValues, kde as kdeEst, scottBandwidth, ecdf as ecdfEst, quantile, finite, median, extent } from '../stats.js';
 import { isEn } from '../i18n.js';

@@ -13,7 +13,7 @@ import { makeFormat } from '../format.js';
 import { ramp, textOn, colorMap, themeFor, halo, isColor } from '../theme.js';
 import { resolve } from '../base.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, aggregate, PlotError, push } from '../data.js';
-import { createFrame, hash, domId } from '../frame.js';
+import { createFrame, hash, domId, chartId } from '../frame.js';
 import { quantile } from '../stats.js';
 import { getGeo } from '../geo/registry.js';
 import { ISO2, microstateFeatures } from '../geo/iso.js';
@@ -1410,7 +1410,7 @@ export function choropleth(spec0, theme0) {
   const names = views.map((V) => V.label ?? V.id);
   desc += T(locale, ` ${views.length} vistas: ${names.join(', ')}.`, ` ${views.length} views: ${names.join(', ')}.`);
   // El alcance de las reglas: una clase propia de este mapa (dos mapas con vistas en la misma página no se pisan).
-  const scope = 'pa-v' + Math.abs(hash(gid + '|' + views.map((V) => `${V.id}:${V.m.valueF}:${[...V.m.values.values()].slice(0, 16).join(',')}`).join('|') + '|' + m.features.length)).toString(36);
+  const scope = chartId(spec0, 'v');
   const sel = viewSelectorOf(spec0, locale);
   // Sin `viewSelector`, la vista la dice `data-view` en la raíz; con él, un
   // ancestro (un radio :checked, una clase): la primera se ve si ninguno calza.

@@ -77,7 +77,7 @@ test('views: one group per census, shared scale, CSS switching, compare outline 
 
 test('viewSelector: rules keyed on an ancestor, readable by currentView', () => {
   const svg = plot({ ...base, views: [{ id: 'a', data: old }, { id: 'b', data: recent }], viewSelector: '#p:has(input[value={id}]:checked)' });
-  assert.match(svg, /#p:has\(input\[value=b\]:checked\) \.pa-v[\w]+ \.pv0\{display:none\}/);
+  assert.match(svg, /#p:has\(input\[value=b\]:checked\) \.pa-v-[\w]+ \.pv0\{display:none\}/);
   // currentView with a stub element: the selector matches → view "b".
   const fake = {
     matches: (sel) => sel.startsWith('svg[data-views]') ? true : sel.includes('value=b'),

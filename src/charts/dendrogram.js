@@ -21,12 +21,12 @@ import { colorMap } from '../theme.js';
 import { niceDomain, linear } from '../scale.js';
 import { requireField, PlotError, num, fieldsOf } from '../data.js';
 import { createFrame } from '../frame.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 import { leaves, elbows, cutTree, fromLinkage, fromParents } from '../tree.js';
 
 export function dendrogram(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
 
   // El árbol, de una de las dos entradas.
   let tree, name;

@@ -14,10 +14,10 @@
 import { tipper } from '../tooltip.js';
 import { el, g, text, tip } from '../svg.js';
 import { measure, truncate } from '../text.js';
-import { makeFormat } from '../format.js';
+import { makeFormat, signed } from '../format.js';
 import { colorMap, readable } from '../theme.js';
 import { niceDomain, linear } from '../scale.js';
-import { ensureData, requireField, uniq, num, inferXY, PlotError } from '../data.js';
+import { ensureData, requireField, uniq, num, inferXY, PlotError, highlightSet, push } from '../data.js';
 import { createFrame } from '../frame.js';
 import { xLabels } from '../axes.js';
 import { isEn } from '../i18n.js';
@@ -50,8 +50,12 @@ export function dumbbell(spec, theme) {
   }
   const V = (c, s) => val.get(c + '\u0000' + s);
   const valsOf = (c) => keys.map((s) => V(c, s)).filter(F);
-  const hiOf = (c) => (valsOf(c).length ? Math.max(...valsOf(c)) : -Infinity);
-  const gapOf = (c) => { const vs = valsOf(c); return vs.length > 1 ? Math.max(...vs) - Math.min(...vs) : -Infinity; };
+  // Lo de cada fila, una vez (no dentro del comparador del orden).
+  const rowsBy = new Map();
+  for (const r of data) push(rowsBy, String(r[x]), r);
+  const ext = new Map(cats.map((c) => { const vs = valsOf(c); return [c, { hi: vs.length ? extent(vs)[1] : -Infinity, gap: vs.length > 1 ? extent(vs)[1] - extent(vs)[0] : -Infinity }]; }));
+  const hiOf = (c) => ext.get(c).hi;
+  const gapOf = (c) => ext.get(c).gap;
   // Desempate por el orden de los datos: misma entrada, mismo dibujo.
   const pos = new Map(cats.map((c, i) => [c, i]));
   if (spec.sort === 'desc') cats = [...cats].sort((a, b) => hiOf(b) - hiOf(a) || pos.get(a) - pos.get(b));
@@ -63,7 +67,7 @@ export function dumbbell(spec, theme) {
   if (!all.length) throw new PlotError(en ? `"${y}" has no values to plot.` : `"${y}" no tiene valores para dibujar.`, en ? 'Check the field name.' : 'Revisa el nombre del campo.');
   const fmt = makeFormat(spec.format, locale, all);
   const cmap = colorMap(keys, theme, spec.colors);
-  const hl = spec.highlight === undefined || spec.highlight === null ? null : new Set([].concat(spec.highlight).map(String));
+  const hl = highlightSet(spec);
   const on = (c) => !hl || hl.has(c);
   const missing = spec.missingLabel ?? (en ? 'no data' : 'sin dato');
 
@@ -71,7 +75,7 @@ export function dumbbell(spec, theme) {
   const first = keys[0], last = keys[keys.length - 1];
   const diffOn = !!spec.diff && keys.length > 1;
   const diffOf = (c) => { const a = V(c, first), b = V(c, last); return F(a) && F(b) ? b - a : null; };
-  const signed = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d));
+  const sgn = signed(fmt);
   const diffHead = typeof spec.diff === 'string' ? spec.diff : null;
 
   // Marco.
@@ -85,7 +89,7 @@ export function dumbbell(spec, theme) {
   const catW = Math.min(area.w * (narrow ? 0.26 : 0.24), cats.reduce((w, c) => Math.max(w, measure(c, fs, 500)), 0)) + 12;
   const labW = showLabels ? all.reduce((w, v) => Math.max(w, measure(fmt(v), vfs, 600)), 0) + 8 : 4;
   //: el encabezado va en su propia línea, sobre las filas: no ensancha la columna
-  const diffW = diffOn ? Math.max(0, ...cats.map((c) => (diffOf(c) === null ? 0 : measure(signed(diffOf(c)), vfs, 600)))) + 14 : 0;
+  const diffW = diffOn ? Math.max(0, ...cats.map((c) => (diffOf(c) === null ? 0 : measure(sgn(diffOf(c)), vfs, 600)))) + 14 : 0;
   const r = Number.isFinite(+spec.dotRadius) && +spec.dotRadius > 0 ? +spec.dotRadius : narrow ? 5 : 6;
   const head = diffHead ? 16 : 0;
   const axisH = 24;
@@ -101,15 +105,13 @@ export function dumbbell(spec, theme) {
   const fixed = Array.isArray(spec.xDomain) && spec.xDomain.length === 2 && spec.xDomain.every((v) => F(num(v))) ? spec.xDomain.map(num) : null;
   const nd = niceDomain(fixed ? fixed[0] : d0, fixed ? fixed[1] : d1, Math.max(4, Math.round(inner.w / (narrow ? 45 : 80))));
   const lo = fixed ? fixed[0] : nd.min, hi = fixed ? fixed[1] : nd.max;
-  //: con un dominio fijo las marcas caen en múltiplos del paso dentro de él
-  const t0 = Math.ceil(lo / nd.step - 1e-9) * nd.step;
   const sx = linear(lo, hi, inner.x, inner.x + inner.w);
   const px = (v) => sx(Math.max(lo, Math.min(hi, v)));
 
   const body = [];
   // Rejilla y eje.
-  const tks = [];
-  for (let t = t0; t <= hi + nd.step * 1e-6; t += nd.step) tks.push(+t.toFixed(10));
+  //: con un dominio fijo las marcas caen en múltiplos del paso dentro de él
+  const tks = sx.ticks(nd.step);
   //: las marcas: `xFormat` si viene; si `format` es una función (pensada para
   //: las cifras), las marcas llevan sólo los decimales que piden ellas
   const tf = spec.xFormat !== undefined && spec.xFormat !== null ? makeFormat(spec.xFormat, locale, tks)
@@ -131,10 +133,10 @@ export function dumbbell(spec, theme) {
     const ink = lit ? theme.ink : theme.muted;
     const parts = [];
     const pts = keys.map((s) => ({ s, v: V(c, s) })).filter((p) => F(p.v));
-    const rowsOfC = data.filter((d) => String(d[x]) === c);
+    const rowsOfC = rowsBy.get(c) || [];
     const summary = [
       ...pts.map((p) => `${p.s}: ${fmt(p.v)}`),
-      diffOn && diffOf(c) !== null ? `${diffHead ?? (en ? 'Difference' : 'Diferencia')}: ${signed(diffOf(c))}` : '',
+      diffOn && diffOf(c) !== null ? `${diffHead ?? (en ? 'Difference' : 'Diferencia')}: ${sgn(diffOf(c))}` : '',
     ];
     // La fila entera es una marca (su resumen); cada punto, la suya encima.
     parts.push(el('rect', { x: area.x, y: cy - rowH / 2, width: area.w, height: rowH, fill: 'transparent', class: 'pa-db-hit', 'data-tip': pts.length ? tip(c, ...summary.filter(Boolean)) : tip(c, missing) }));
@@ -145,7 +147,7 @@ export function dumbbell(spec, theme) {
       return;
     }
     const vs = pts.map((p) => p.v);
-    const vMin = Math.min(...vs), vMax = Math.max(...vs);
+    const [vMin, vMax] = extent(vs);
     if (pts.length > 1) {
       parts.push(el('line', { x1: px(vMin), x2: px(vMax), y1: cy, y2: cy, stroke: lit ? theme.axis : theme.grid, strokeWidth: lineW, strokeLinecap: 'round' }));
     }
@@ -164,7 +166,7 @@ export function dumbbell(spec, theme) {
       parts.push(lab(highP, px(vMax) + r + 5, 'start'));
     }
     if (diffOn && diffOf(c) !== null) {
-      parts.push(text(area.x + area.w, cy + vfs * 0.36, signed(diffOf(c)), { fill: lit ? theme.ink : theme.muted, fontSize: vfs, fontWeight: 600, textAnchor: 'end' }));
+      parts.push(text(area.x + area.w, cy + vfs * 0.36, sgn(diffOf(c)), { fill: lit ? theme.ink : theme.muted, fontSize: vfs, fontWeight: 600, textAnchor: 'end' }));
     }
     body.push(g({ class: 'pa-db-row', 'data-key': c }, parts));
   });
