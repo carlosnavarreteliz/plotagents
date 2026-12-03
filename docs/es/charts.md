@@ -8,7 +8,7 @@ Cada gráfico recibe una especificación con `data` (filas) y los nombres de cam
 |---|---|
 | `type` | Tipo de gráfico o alias. Omítelo (o usa `"auto"`) para inferirlo de los datos. |
 | `data` | Arreglo de objetos fila. También encabezado + filas `[["region", "ventas"], ["Biobío", 1240]]` (o `{ columns, rows }`), columnas `{ region: [...], ventas: [...] }`, texto CSV/TSV, `{ A: 1, B: 2 }` y arreglos de números. |
-| `title` | Opcional. El hallazgo, como una oración. Se divide en líneas; nunca se trunca. |
+| `title` | Opcional. Va sobre el gráfico; se divide en líneas, nunca se trunca. |
 | `subtitle` | Opcional. Cómo leer el gráfico: medida, unidad, período. |
 | `source` | Opcional. Fuente de los datos, en letra pequeña abajo a la derecha. |
 | `ariaLabel` | El nombre accesible (el `aria-label`, el que lee un lector de pantalla) sin dibujar un título. Por omisión, `title`, o el tipo de gráfico si no hay. |

@@ -42,7 +42,7 @@ Estos valores por defecto vienen de la práctica del diseño de dashboards: *Inf
 
 | Regla | Lo que hace plotagents |
 |---|---|
-| **Una pregunta por dashboard** | El `title` es la pregunta ("¿Cómo van las ventas del sur?"). `lintDashboard` advierte sobre 9 gráficos y sugiere dividir sobre 6. |
+| **Tamaño** | Cabe cualquier número de gráficos; sobre 6 gráficos o 5 KPI, `lintDashboard` sugiere (sin bloquear) dividir en páginas. |
 | **Primero los números** | Los KPI van en una fila arriba, como máximo 5 (advertencia sobre eso). Cada uno tiene una etiqueta, la cifra, su cambio con una flecha **y** un signo (nunca solo color), el período de comparación y una minilínea opcional. |
 | **Lectura en Z** | El gráfico principal va justo después de los KPI, a todo el ancho: el marcado con `primary: true` o, si no, la primera serie de tiempo. |
 | **Filas completas, sin huecos** | Una cuadrícula de 12 columnas en filas equilibradas: 2 gráficos → 6 + 6 (8 + 4 cuando uno es ancho), 3 → 4 + 4 + 4, 4 → dos filas de dos, 5 → 3 + 2. Los paneles de una fila comparten la altura. |
@@ -57,7 +57,7 @@ Estos valores por defecto vienen de la práctica del diseño de dashboards: *Inf
 
 | Opción | Significado |
 |---|---|
-| `title`, `subtitle` | La pregunta y el alcance (medida, unidad, período). |
+| `title`, `subtitle` | Opcionales. Un encabezado para la página y una línea bajo él. |
 | `source`, `updated`, `note` | Metadatos del pie y del encabezado. |
 | `locale`, `theme`, `font`, `palette` | Se aplican a todos los gráficos (`theme: "noche"` para un dashboard oscuro). |
 | `data` | Filas compartidas. Los gráficos sin `data` las usan; los KPI calculados y los filtros trabajan sobre ellas. |

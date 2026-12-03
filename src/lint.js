@@ -65,9 +65,7 @@ function lintSpec(spec = {}) {
     check(spec.from, 'from'); check(spec.to, 'to'); if (type === 'dendrogram') check(spec.sub, 'sub');
   } else if (type !== 'kpi' && !rawWords && !linkageOnly && !railOnly && !errors.length && !(type === 'network' && Array.isArray(spec.nodes) && spec.nodes.length && /^(preset|fixed|fija|posiciones)$/i.test(String(spec.layout ?? '')))) err('empty', 'No hay filas en `data`.', 'Entrega al menos una fila.');
 
-  // Título, bajada y fuente son opcionales (el gráfico puede ir dentro de una
-  // página que ya los tiene). Si hay título, mejor que diga el hallazgo.
-  if (!spec.bare && typeof spec.title === 'string' && !/\d/.test(spec.title) && /^(evoluci[oó]n|distribuci[oó]n|comparaci[oó]n|ranking|gr[aá]fico|ventas|total|resumen)\b|\b(por|seg[uú]n|vs\.?)\s+\w+$/i.test(spec.title.trim())) sug('title-fact', 'El título describe el gráfico pero no dice qué muestra.', 'Un buen título es un hecho, idealmente con la cifra clave.');
+  // Título, bajada y fuente son opcionales y libres: lint no opina sobre ellos.
 
   const series = spec.series ?? spec.color;
   const nSeries = series && fields.includes(series) ? uniq(data.map((r) => String(r[series]))).length : Array.isArray(spec.y) ? spec.y.length : 1;
@@ -315,7 +313,6 @@ const EN = {
   type: (m) => [`Chart type "${qs(m.message)[0]}" is not supported.`, `Use one of: ${after(m.fix)}`],
   field: (m) => { const [f] = qs(m.message); const role = (/\(([^)]+)\)/.exec(m.message) || [])[1]; return [`The field "${f}" (${role}) does not exist.`, `Available fields: ${after(m.fix)}`]; },
   empty: () => ['`data` has no rows.', 'Pass at least one row.'],
-  'title-fact': () => ['The title describes the chart but does not say what it shows.', 'A good title is a fact, ideally with the key number.'],
   'series-max': (m) => { const k = +(m.message.match(/solo hay (\d+)/) || [, 8])[1]; return [`${n0(m.message)} series: there are only ${k} distinguishable colors; from the ${k + 1}th on they turn gray.`, 'Fold the tail into "Other", use `highlight` or split into several charts.']; },
   'one-bar': () => ['A single bar compares nothing.', 'Use `type: "kpi"` to show the number.'],
   'too-many-bars': (m) => [`${n0(m.message)} categories: the 25 largest will be shown and the rest folded into "Other".`, 'Set `top: N` to control the cut.'],

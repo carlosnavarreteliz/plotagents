@@ -73,8 +73,8 @@ test('dashboard: HTML autónomo, KPIs calculados con variación y lint', () => {
   assert.match(html, /mountDashboard/);
   assert.ok(!/NaN|undefined/.test(html.replace(/<script>[\s\S]*?<\/script>/g, '')));
   const rep = lintDashboard({ title: 't', source: 's', charts: Array(10).fill({ type: 'donut', data: [{ a: 'x', v: 1 }, { a: 'y', v: 2 }, { a: 'z', v: 3 }], title: 't' }), kpis: Array(7).fill({ label: 'k', value: 1 }) });
-  assert.ok(rep.warnings.some((w) => w.code === 'dash-many-charts'));
-  assert.ok(rep.warnings.some((w) => w.code === 'dash-many-kpis'));
+  assert.ok(rep.suggestions.some((w) => w.code === 'dash-many-charts'));
+  assert.ok(rep.suggestions.some((w) => w.code === 'dash-many-kpis'));
   assert.ok(rep.suggestions.some((w) => w.code === 'dash-pies'));
   const bad = safeDashboard({ title: 'x', charts: [{ type: 'bar', data: [{ a: 1 }], x: 'nope', y: 'a', title: 't' }] });
   assert.equal(bad.ok, false);

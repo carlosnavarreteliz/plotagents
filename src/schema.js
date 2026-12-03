@@ -44,7 +44,7 @@ export const schema = {
       description: 'The table. Rows [{ "region": "Biobío", "sales": 1240 }], or, shorter for many rows (field names once): header + rows [["region", "sales"], ["Biobío", 1240], ["Ñuble", 830]], columns { "region": ["Biobío", "Ñuble"], "sales": [1240, 830] }, or CSV/TSV text "region,sales\\nBiobío,1240". For kpi it can be omitted in favor of `items`.',
       anyOf: [{ type: 'array', items: { anyOf: [{ type: 'object' }, { type: 'array' }] } }, { type: 'object' }, { type: 'string' }],
     },
-    title: { type: 'string', description: 'Optional. When set, the finding as a full sentence, ideally with the key number, e.g. "Biobío accounts for 32% of sales". Leave it out when the page around the chart already titles it.' },
+    title: { type: 'string', description: 'Optional title drawn above the chart. Leave it out unless asked: a title, subtitle or source adds a header line and shrinks the plot.' },
     subtitle: { type: 'string', description: 'Optional. How to read the chart: measure, unit and period, e.g. "Sales by region, CLP millions, 2025".' },
     source: { type: 'string', description: 'Optional. Data source, shown at the bottom right.' },
     ariaLabel: { type: 'string', description: 'Accessible name of the chart (the `aria-label` a screen reader reads) without drawing a title; default `title`, or the chart type when there is none.' },
@@ -495,7 +495,7 @@ export const dashboardSchema = {
   description: 'A dashboard with best-practice defaults: KPIs on top, the main chart wide, the rest in balanced full rows of a 12-column grid, one color per entity across charts, shared filters, one source line.',
   type: 'object',
   properties: {
-    title: { type: 'string', description: 'The question the dashboard answers, e.g. "How are southern sales doing?"' },
+    title: { type: 'string', description: 'Optional heading of the page.' },
     subtitle: { type: 'string', description: 'Scope: measure, unit, period.' },
     source: { type: 'string', description: 'Optional. Data source, shown once at the bottom.' },
     updated: { type: 'string', description: 'Last update, e.g. "2026-01-05".' },
@@ -531,14 +531,14 @@ export const dashboardSchema = {
 /** Tool definition ready for Claude (Anthropic) or OpenAI. */
 export function toolDefinition({ name, flavor = 'anthropic', kind = 'chart' } = {}) {
   if (kind === 'dashboard') {
-    const description = 'Builds a self-contained, interactive HTML dashboard with best-practice defaults: up to 5 KPIs on top (fixed or computed from data, with year-over-year change), the main chart wide, the rest in balanced rows, the same color for the same entity in every chart, and filters as buttons. Each chart is a plotagents spec with a `title` that states its finding.';
+    const description = 'Builds a self-contained, interactive HTML dashboard with best-practice defaults: up to 5 KPIs on top (fixed or computed from data, with year-over-year change), the main chart wide, the rest in balanced rows, the same color for the same entity in every chart, and filters as buttons. Each chart is a plotagents spec; titles are optional.';
     const { $schema: _s, title: _t, ...params } = dashboardSchema;
     const n = name ?? 'dashboard';
     return flavor === 'openai' ? { type: 'function', function: { name: n, description, parameters: params } } : { name: n, description, input_schema: params };
   }
   name = name ?? 'plot';
   const description =
-    'Draws an elegant, accessible chart from tabular data. Pass the table in `data` (rows, or header + rows [["field", …], [v, …]] to write field names once), name the fields (x, y, series/hue…) and, if the chart needs one, a `title` that states the finding (title, subtitle and source are optional). Returns an SVG. Types: bar, count, line, area, wordcloud (words sized by frequency, or raw text to count), gantt (tasks with start/end, phases, progress, dependencies, milestones), scatter, bubble, regplot, residplot, jointplot, corr (correlation matrix of numeric fields, optional clustering: clustermap), pairplot (scatter-plot matrix with distributions and r), hist, kde, ecdf, box, violin, strip, swarm, point, radar, treemap, sunburst, donut, pie, heatmap, sankey, kpi, rail (one row of a distribution sized for a table cell), table (exact values with per-column indicators: data bars, ▲/▼ changes, cell colors, sparklines, progress meters, status pills; paginated, cards on phones), choropleth (Chile regions, US states and world countries built in, or any GeoJSON/TopoJSON in `geo`, with markers, layers and fitTo), symbolmap, pointmap (lat/lon dots over a tile basemap), network, chord, pyramid, flowchart (seaborn names accepted). `facet` makes panels; `time` shows one period (add `slider: true` for controls). `data` is required except for kpi (`items`), flowchart (`nodes`/`edges`), chord (`matrix`) and wordcloud raw `text`. Set `locale: "en"` for English number formats.';
+    'Draws an elegant, accessible chart from tabular data. Pass the table in `data` (rows, or header + rows [["field", …], [v, …]] to write field names once), name the fields (x, y, series/hue…); that is a complete chart, and every other option is optional (no title, subtitle or source unless asked). Returns an SVG. Types: bar, count, line, area, wordcloud (words sized by frequency, or raw text to count), gantt (tasks with start/end, phases, progress, dependencies, milestones), scatter, bubble, regplot, residplot, jointplot, corr (correlation matrix of numeric fields, optional clustering: clustermap), pairplot (scatter-plot matrix with distributions and r), hist, kde, ecdf, box, violin, strip, swarm, point, radar, treemap, sunburst, donut, pie, heatmap, sankey, kpi, rail (one row of a distribution sized for a table cell), table (exact values with per-column indicators: data bars, ▲/▼ changes, cell colors, sparklines, progress meters, status pills; paginated, cards on phones), choropleth (Chile regions, US states and world countries built in, or any GeoJSON/TopoJSON in `geo`, with markers, layers and fitTo), symbolmap, pointmap (lat/lon dots over a tile basemap), network, chord, pyramid, flowchart (seaborn names accepted). `facet` makes panels; `time` shows one period (add `slider: true` for controls). `data` is required except for kpi (`items`), flowchart (`nodes`/`edges`), chord (`matrix`) and wordcloud raw `text`. Set `locale: "en"` for English number formats.';
   const { $schema, $id, title, ...params } = schema;
   if (flavor === 'openai') return { type: 'function', function: { name, description, parameters: params } };
   return { name, description, input_schema: params };

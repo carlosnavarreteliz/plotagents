@@ -42,7 +42,7 @@ These defaults come from dashboard design practice: Stephen Few's *Information D
 
 | Rule | What plotagents does |
 |---|---|
-| **One question per dashboard** | The `title` is the question ("How are southern sales doing?"). `lintDashboard` warns above 9 charts and suggests splitting above 6. |
+| **Size** | Any number of charts fits; above 6 charts or 5 KPIs `lintDashboard` suggests (without blocking) splitting into pages. |
 | **Numbers first** | KPIs go in one row at the top, at most 5 (warning above). Each one has a label, the figure, its change with an arrow **and** a sign (never color alone), the comparison period and an optional sparkline. |
 | **Z-pattern reading** | The main chart comes right after the KPIs, at full width: the one marked `primary: true`, or else the first time series. |
 | **Full rows, no holes** | A 12-column grid in balanced rows: 2 charts → 6 + 6 (8 + 4 when one is wide), 3 → 4 + 4 + 4, 4 → two rows of two, 5 → 3 + 2. Panels in a row share a height. |
@@ -57,7 +57,7 @@ These defaults come from dashboard design practice: Stephen Few's *Information D
 
 | Option | Meaning |
 |---|---|
-| `title`, `subtitle` | The question, and the scope (measure, unit, period). |
+| `title`, `subtitle` | Optional. A heading for the page and a line under it. |
 | `source`, `updated`, `note` | Footer and header metadata. |
 | `locale`, `theme`, `font`, `palette` | Applied to every chart (`theme: "noche"` for a dark dashboard). |
 | `data` | Shared rows. Charts without `data` use them; computed KPIs and filters work on them. |

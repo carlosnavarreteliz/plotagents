@@ -221,7 +221,7 @@
     },
     "title": {
       "type": "string",
-      "description": "Optional. When set, the finding as a full sentence, ideally with the key number, e.g. \"Biobío accounts for 32% of sales\". Leave it out when the page around the chart already titles it."
+      "description": "Optional title drawn above the chart. Leave it out unless asked: a title, subtitle or source adds a header line and shrinks the plot."
     },
     "subtitle": {
       "type": "string",

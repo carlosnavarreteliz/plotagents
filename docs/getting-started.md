@@ -23,9 +23,6 @@ import { plot } from 'plotagents';
 
 const svg = plot({
   type: 'bar',
-  title: 'Biobío accounts for 30% of southern sales',
-  subtitle: 'Sales by region, CLP millions, 2025',
-  source: 'illustrative data',
   data: [
     { region: 'Biobío', sales: 1240 },
     { region: 'Araucanía', sales: 880 },
@@ -46,7 +43,7 @@ const svg = plot({
 | `type` | The chart type, such as `bar`, `line` or `treemap`. Leave it out to infer it from the data. |
 | `data` | The table: rows `[{ region: "Biobío", sales: 1240 }]`, or, for many rows, header + rows `[["region", "sales"], ["Biobío", 1240]]`, columns `{ region: [...], sales: [...] }` or CSV text. |
 | `x`, `y`, `series` | Which field goes where. Each chart type documents its own roles in the [chart reference](charts.md). |
-| `title` | Optional. The finding, as a full sentence with the key number. |
+| `title` | Optional. A title drawn above the chart; each of title, subtitle and source adds a header line. |
 | `subtitle` | Optional. How to read the chart: measure, unit and period. |
 | `source` | Optional. Where the data comes from. |
 | `locale` | `"es"` (the default, `1.234,5`) or `"en"` (`1,234.5`). |

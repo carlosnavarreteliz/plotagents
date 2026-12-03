@@ -1,22 +1,23 @@
 # plotagents · guía para agentes de IA
 
-Una función, un objeto JSON. Sin decisiones de diseño: la biblioteca las toma por ti.
+Una biblioteca de visualización de datos: una función, un objeto JSON. Tú das los datos y dices qué campo va dónde; la biblioteca lo dibuja (disposición, colores, rótulos, formato de cifras, accesibilidad).
 
 ```js
 import { plot, safePlot } from 'plotagents';
-const svg = plot({ type, data, x, y, series, title, subtitle, source });
+const svg = plot({ type: 'bar', data, x: 'region', y: 'ventas' });
 ```
 
-## Reglas para un buen gráfico
+## Cómo usarla
 
-1. **`title`, `subtitle` y `source` son opcionales.** Omítelos si la página que rodea al gráfico ya los dice. Si pones `title`, que sea el hallazgo, una oración completa con la cifra clave: "Biobío concentra el 30% de las ventas", no "Ventas por región". `subtitle` dice cómo leerlo (medida, unidad, período); `source`, de dónde salen los datos.
-2. **Elige la forma de `data` según la tabla.** Filas (`[{ region: "Biobío", ventas: 1240 }]`) sirven para pocas filas. Para muchas, escribe los nombres de campo una vez: encabezado + filas `[["region", "ventas"], ["Biobío", 1240], ["Ñuble", 830]]`, columnas `{ region: ["Biobío", "Ñuble"], ventas: [1240, 830] }` o texto CSV `"region,ventas\nBiobío,1240"`. En un dashboard, pasa `data` una vez arriba.
-3. `padding` es 8 px arriba y abajo y 0 a los lados por defecto; pon un número, `[vertical, horizontal]` o `{ top, right, bottom, left }` para cambiarlo.
-4. `data` es una lista de filas (`[{ region: "Biobío", sales: 1240 }]`). Para una tabla ancha, pasa `y: ["revenue", "costs"]`.
-5. Usa `safePlot(spec)` como tu herramienta: nunca lanza excepciones y devuelve `errors`, `warnings` y `suggestions`, cada uno con un `fix`. Si `ok` es `false`, corrige el spec y vuelve a llamarla.
-6. Define `locale: "en"` para formatos numéricos en inglés (el valor por defecto es español: `1.234,5`); también hay `"pt"`, `"fr"`, `"de"` o `"auto"` para reconocerlo a partir del texto. Las tablas lo reconocen por sí solas.
+1. **`data` + los campos (+ `type`) ya es un gráfico completo.** Todo lo demás es opcional: agrega una opción cuando la persona la pide o los datos la necesitan, no por defecto.
+2. **Sin `title`, `subtitle` ni `source` si no los piden.** Cada uno agrega una línea arriba o abajo del gráfico y lo achica, así que cambia la disposición de la página donde va. Úsalos cuando la persona los quiere o el gráfico sale solo (un archivo, una lámina), con la redacción que prefiera.
+3. **Elige la forma de `data` según la tabla.** Filas (`[{ region: "Biobío", ventas: 1240 }]`) para pocas. Para muchas, los nombres de campo una vez: encabezado + filas `[["region", "ventas"], ["Biobío", 1240]]`, columnas `{ region: [...], ventas: [...] }` o texto CSV. Para una tabla ancha, `y: ["ingresos", "costos"]`.
+4. **Llama a `safePlot(spec)`**: nunca lanza excepciones. Si `ok` es `false`, aplica el `fix` de cada error y vuelve a llamarla. `warnings` y `suggestions` son propuestas: toma una sólo si resuelve un problema que la persona tiene, y no cambies el tipo, la disposición ni los textos de un gráfico sólo para acallarlas.
+5. `locale: "en"` para cifras en inglés (por defecto, español: `1.234,5`); también `"pt"`, `"fr"`, `"de"` o `"auto"`. `padding` es 8 px arriba y abajo, 0 a los lados.
 
 ## Qué tipo usar
+
+Un punto de partida, no una regla: sirve cualquier tipo que calce con los datos y lo pedido.
 
 | Para mostrar | `type` | Campos clave |
 |---|---|---|
@@ -65,20 +66,20 @@ Los nombres de seaborn funcionan (`histplot`, `kdeplot`, `boxplot`, `violinplot`
 - `legend: "top" | "bottom" | "left" | "right" | false`: dónde va la leyenda (arriba por defecto).
 - `colorScale: "viridis"`: cualquier mapa de colores de matplotlib para mapas de calor, mapas y treemaps por variación (`"RdBu"` diverge en torno a 0; `_r` lo invierte; también sirve una lista de colores). `palette: "tab10"` para categorías.
 - `palette: "nordico"`: una familia de paletas minimalista (`arcilla`, `nordico`, `tinta`: cinco colores apagados, desde la 6ª serie va gris; `cdia` es la de fábrica): colores validados y rampas a juego, con variante oscura bajo `theme: "noche"`. `palettes: ["cdia", "arcilla", "nordico", "tinta"]` (o `true`) escribe las alternativas en un mismo SVG; `data-palette="nordico"` en cualquier ancestro cambia la que se ve, y `toHTML` agrega los botones.
-- `dashed` para lo que no es una cifra firme (estimaciones, proyecciones, cifras provisionales): un nombre, una lista o un campo de los datos (`dashed: "provisional"`). Las formas mantienen su color, con relleno achurado y contorno discontinuo. En un eje de tiempo, `dashedFrom: 2025` dibuja con trazo discontinuo las líneas, áreas y columnas desde ese año. **Define siempre `dashedLabel`** ("Proyección", "Preliminar") para que los lectores sepan qué significa el achurado.
+- `dashed` para lo que no es una cifra firme (estimaciones, proyecciones, cifras provisionales): un nombre, una lista o un campo de los datos (`dashed: "provisional"`). Las formas mantienen su color, con relleno achurado y contorno discontinuo. En un eje de tiempo, `dashedFrom: 2025` dibuja con trazo discontinuo las líneas, áreas y columnas desde ese año. Pon `dashedLabel` ("Proyección", "Preliminar") para que la leyenda diga qué significa el achurado.
 - `facet: "region"` (+ `columns`): un panel por valor, con una escala compartida.
 - `time: "year"`: un período a la vez (el más reciente) con la variación % respecto del anterior. Los controles de tiempo están **desactivados por defecto**: agrega `slider: true` solo cuando la persona pida recorrer los períodos (botones para ≤ 8 períodos y un deslizador mínimo en los demás casos; `"buttons"` / `"slider"` fuerzan uno de los dos, `play: false` oculta el botón de reproducir). Los treemaps se pueden colorear por variación con `colorBy: "change"`.
 - `refLines: [{ y: 600, label: "Target" }]` y `annotations: [{ x: "2024-01", label: "New branch" }]`.
 - `format: "percent" | "currency" | "compact" | "integer"` o `{ prefix, suffix, decimals }`.
 - `xScale` / `yScale: "log"`.
-- `table`: dale un título que enuncie el hallazgo, como a cualquier gráfico. Con más de 15 filas se pagina de a diez (`pageSize`), en teléfonos cada fila se muestra como una tarjeta y el navegador agrega orden, búsqueda y paginación. Usa `good: "down"` en los costos para que ▲ se vuelva rojo, `progress` con `target: "budget"` para el gasto frente al presupuesto y `total: true` para una fila de totales. Usa entre 4 y 7 columnas.
+- `table`: con más de 15 filas se pagina de a diez (`pageSize`), en teléfonos cada fila se muestra como una tarjeta y el navegador agrega orden, búsqueda y paginación. Usa `good: "down"` en los costos para que ▲ se vuelva rojo, `progress` con `target: "budget"` para el gasto frente al presupuesto y `total: true` para una fila de totales.
 - `theme: "noche"` o un objeto JSON (`{ extends, categorical, type, marks, font }`); `palette: [...]` para tus propios colores.
 - `font: "Poppins"` y `textScale: 1.5` (modo presentación); `configure({ font, textScale })` los define para todos los gráficos.
 - `network` + `focus: "node id"`: centra un nodo y destaca sus vecinos.
 - Tu propio mapa: `geo: <GeoJSON or TopoJSON>`; la propiedad que coincide se busca sola (`featureKey` para forzarla). Agrega `markers: [{ lon, lat, label }]`, `layers: [{ geo, label }]` para ríos o rutas, y `fitTo: ["Biobío"]` o una caja `[lonMin, latMin, lonMax, latMax]` para hacer zoom.
 - Mapas para un sitio estático: `geo: { paths: { id: "M…Z" } }` recibe contornos ya proyectados (no corre proyección); `views: [{ id, label, value }, …]` mete varias lecturas de una geometría en un SVG (se cambia con `data-view`, `plotagents/views`); `pathPrecision: 1, simplify: 0.5` achican los trazos; `fitTo: "mainland"` deja fuera islas lejanas; `microstates: true` dibuja Singapur o Malta como puntos; los países calzan también por ISO-2.
 - Miles de puntos en un mapa: los `markers` son livianos (borde, opacidad y color en el grupo o una clase por color); `stroke: false`, `opacity`, `minRadius`, `precision: 1` y un `tooltip` propio los achican más. `views[].markers` le da a cada vista sus puntos (el CSS los cambia con la vista); `only: [ids]` dibuja algunas regiones de un `sprite` en el encuadre del archivo entero; `links.ends: { radius: [mín, máx], skip }` da tamaño a los puntos de los extremos o los quita; `edgeLabels: [{ at, label }]` escribe nombres a lo largo de un borde, fuera de la tierra; `inlineSize: false` deja que el CSS de la página fije el tamaño del SVG.
-- `gantt`: las fechas `end` por día son inclusivas; una fila sin `end` es un hito. Define siempre `today` en un plan en curso. `collapsed: ["Phase 2"]` (o `true`) pliega las fases en una barra resumen; en el navegador, un clic en una fase la abre o la cierra.
+- `gantt`: las fechas `end` por día son inclusivas; una fila sin `end` es un hito. `today` dibuja la línea de hoy en un plan en curso. `collapsed: ["Phase 2"]` (o `true`) pliega las fases en una barra resumen; en el navegador, un clic en una fase la abre o la cierra.
 - `network` + `layout: "force" | "circular" | "radial" | "concentric" | "clusters" | "tree" | "grid"` elige la disposición; `curveness: 0` endereza las aristas.
 - `pointmap` dibuja sobre teselas de OpenStreetMap por defecto (`tiles: "esri-gray"`, `"mapbox-light"` + `tilesKey`, o tus propias `{ url, attribution }`). Las teselas solo se cargan cuando el SVG va incrustado en la página o en `toHTML`, no dentro de `<img>`.
 - Tu propio estilo para todos los gráficos: `registerTheme("acme", { background, text, grid: { color, dash }, categorical: "tab10", font })` y luego `configure({ theme: "acme" })`.
@@ -97,13 +98,11 @@ Los nombres de seaborn funcionan (`histplot`, `kdeplot`, `boxplot`, `violinplot`
 
 ## Tableros
 
-Cuando alguien pida un dashboard, llama a `safeDashboard({ title, subtitle, source, data, kpis, charts, filters })` (herramienta: `toolDefinition({ kind: 'dashboard' })`). La disposición, los anchos, los colores compartidos y los filtros se deciden por ti:
+Cuando alguien pida un dashboard, llama a `safeDashboard({ data, kpis, charts, filters })` (herramienta: `toolDefinition({ kind: 'dashboard' })`); aquí también `title`, `subtitle` y `source` son opcionales. Los anchos, las filas, los colores compartidos y los filtros se calculan por ti:
 
-- `title` es la **pregunta** que responde el tablero; el título de un gráfico, si lo pones, dice su hallazgo.
-- Como máximo **5 KPI**, calculados a partir de `data` cuando sea posible: `{ label, field, agg: "sum", compare: { field: "year", current: 2025, previous: 2024 }, trendBy: "month" }`.
-- **De 4 a 6 gráficos**. La primera serie de tiempo (o la que tenga `primary: true`) va a todo el ancho; el resto llena filas equilibradas.
-- `filters: ["region", "channel"]` se convierten en botones que filtran todos los gráficos y KPI.
-- No más de una dona; una sola `source` para la página.
+- Los KPI se calculan desde `data` cuando das un campo: `{ label, field, agg: "sum", compare: { field: "year", current: 2025, previous: 2024 }, trendBy: "month" }`. Hasta 5 caben en una fila.
+- La primera serie de tiempo (o el gráfico con `primary: true`) va a todo el ancho; el resto llena filas equilibradas, con cualquier número de gráficos.
+- `filters: ["region", "canal"]` se convierten en botones que filtran todos los gráficos y KPI.
 
 ## Salidas
 

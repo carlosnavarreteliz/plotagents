@@ -8,7 +8,7 @@ Every chart takes a spec with `data` (rows) plus field names for each role. The 
 |---|---|
 | `type` | Chart type or alias. Omit (or `"auto"`) to infer it from the data. |
 | `data` | Array of row objects. Also header + rows `[["region", "sales"], ["Biobío", 1240]]` (or `{ columns, rows }`), columns `{ region: [...], sales: [...] }`, CSV/TSV text, `{ A: 1, B: 2 }` and arrays of numbers. |
-| `title` | Optional. The finding, as a sentence. Wraps; never truncated. |
+| `title` | Optional. Drawn above the chart; wraps, never truncated. |
 | `subtitle` | Optional. How to read the chart: measure, unit, period. |
 | `source` | Optional. Data source, shown small at the bottom right. |
 | `ariaLabel` | The accessible name (the `aria-label` a screen reader reads) without drawing a title. Default: `title`, or the chart type when there is none. |

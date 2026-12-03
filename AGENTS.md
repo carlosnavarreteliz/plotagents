@@ -1,21 +1,23 @@
 # plotagents · guide for AI agents
 
-One function, one JSON object. No design decisions: the library makes them.
+A data visualization library: one function, one JSON object. You give the data and say which field goes where; the library draws it (layout, colors, labels, number formats, accessibility).
 
 ```js
 import { plot, safePlot } from 'plotagents';
-const svg = plot({ type, data, x, y, series, title, subtitle, source });
+const svg = plot({ type: 'bar', data, x: 'region', y: 'sales' });
 ```
 
-## Rules for a good chart
+## How to use it
 
-1. **`title`, `subtitle` and `source` are optional.** Leave them out when the page around the chart already says it. When you set a `title`, make it the finding, a full sentence with the key number: "Biobío accounts for 30% of sales", not "Sales by region". `subtitle` says how to read it (measure, unit, period); `source` says where the data comes from.
-2. **Choose a `data` shape that fits the table.** Rows (`[{ region: "Biobío", sales: 1240 }]`) are fine for a few rows. For many rows, write the field names once: header + rows `[["region", "sales"], ["Biobío", 1240], ["Ñuble", 830]]`, columns `{ region: ["Biobío", "Ñuble"], sales: [1240, 830] }`, or CSV text `"region,sales\nBiobío,1240"`. For a wide table, pass `y: ["revenue", "costs"]`. In a dashboard, pass `data` once at the top.
-3. `padding` is 8 px top and bottom and 0 at the sides by default; set a number, `[vertical, horizontal]` or `{ top, right, bottom, left }` to change it.
-4. Call `safePlot(spec)` as your tool: it never throws and returns `errors`, `warnings` and `suggestions`, each with a `fix`. If `ok` is `false`, fix the spec and call again.
-5. Set `locale: "en"` for English number formats (default is Spanish: `1.234,5`); also `"pt"`, `"fr"`, `"de"`, or `"auto"` to recognize it from the text. Tables recognize it on their own.
+1. **`data` + fields (+ `type`) is a complete chart.** Everything else is optional: add an option when the person asks for it or the data needs it, not by default.
+2. **No `title`, `subtitle` or `source` unless asked.** Each one adds a header line above or below the plot and shrinks it, so it changes the layout of the page the chart sits in. Use them when the person wants them or the chart goes out alone (a file, a slide), worded however they like.
+3. **Choose a `data` shape that fits the table.** Rows (`[{ region: "Biobío", sales: 1240 }]`) for a few. For many, write the field names once: header + rows `[["region", "sales"], ["Biobío", 1240]]`, columns `{ region: [...], sales: [...] }`, or CSV text. For a wide table, `y: ["revenue", "costs"]`.
+4. **Call `safePlot(spec)`**: it never throws. If `ok` is `false`, apply the `fix` of each error and call again. `warnings` and `suggestions` are proposals: take one only when it solves a problem the person has, and don't change the type, the layout or the text of a chart just to silence them.
+5. `locale: "en"` for English number formats (the default is Spanish, `1.234,5`); also `"pt"`, `"fr"`, `"de"`, or `"auto"`. `padding` is 8 px top and bottom, 0 at the sides.
 
 ## Which type
+
+A starting point, not a rule: any type that fits the data and the request is fine.
 
 | To show | `type` | Key fields |
 |---|---|---|
@@ -66,20 +68,20 @@ seaborn names work (`histplot`, `kdeplot`, `boxplot`, `violinplot`, `lmplot`, `s
 - `legend: "top" | "bottom" | "left" | "right" | false`: where the legend goes (top by default).
 - `colorScale: "viridis"`: any matplotlib colormap for heatmaps, maps and treemaps by change (`"RdBu"` diverges around 0; `_r` reverses; or a list of colors). `palette: "tab10"` for categories.
 - `palette: "nordico"`: a minimal palette family (`arcilla`, `nordico`, `tinta`: five muted colors, the 6th series on goes gray; `cdia` is the default): validated colors plus matching ramps, with a dark variant under `theme: "noche"`. `palettes: ["cdia", "arcilla", "nordico", "tinta"]` (or `true`) bakes the alternatives into one SVG; `data-palette="nordico"` on any ancestor switches, and `toHTML` adds the buttons.
-- `dashed` for what is not a firm number (estimates, projections, provisional figures): a name, a list, or a data field (`dashed: "provisional"`). Shapes keep their color, with a hatched fill and a dashed outline. On a time axis, `dashedFrom: 2025` dashes lines, areas and columns from that year on. **Always set `dashedLabel`** ("Projection", "Preliminary") so readers know what the hatching means.
+- `dashed` for what is not a firm number (estimates, projections, provisional figures): a name, a list, or a data field (`dashed: "provisional"`). Shapes keep their color, with a hatched fill and a dashed outline. On a time axis, `dashedFrom: 2025` dashes lines, areas and columns from that year on. Set `dashedLabel` ("Projection", "Preliminary") so the legend says what the hatching means.
 - `facet: "region"` (+ `columns`): one panel per value, on a shared scale.
 - `time: "year"`: one period at a time (the latest) with % change vs the previous one. Time controls are **off by default**: add `slider: true` only when the person asks to move through periods (buttons for ≤ 8 periods, a minimal slider otherwise; `"buttons"` / `"slider"` force one, `play: false` hides play). Treemaps can be colored by change with `colorBy: "change"`.
 - `refLines: [{ y: 600, label: "Target" }]` and `annotations: [{ x: "2024-01", label: "New branch" }]`.
 - `format: "percent" | "currency" | "compact" | "integer"` or `{ prefix, suffix, decimals }`.
 - `xScale` / `yScale: "log"`.
-- `table`: give a title that states the finding like any chart. More than 15 rows paginate in tens (`pageSize`), phones get one card per row, and the browser adds sort, search and paging. Use `good: "down"` on costs so ▲ turns red, `progress` with `target: "budget"` for spent vs budget, and `total: true` for a totals row. Keep 4–7 columns.
+- `table`: more than 15 rows paginate in tens (`pageSize`), phones get one card per row, and the browser adds sort, search and paging. Use `good: "down"` on costs so ▲ turns red, `progress` with `target: "budget"` for spent vs budget, and `total: true` for a totals row.
 - `theme: "noche"` or a JSON object (`{ extends, categorical, type, marks, font }`); `palette: [...]` for your own colors.
 - `font: "Poppins"` and `textScale: 1.5` (presentation mode); `configure({ font, textScale })` sets them for every chart.
 - `network` + `focus: "node id"`: center a node and highlight its neighbors.
 - Your own map: `geo: <GeoJSON or TopoJSON>`; the matching property is found for you (`featureKey` to force it). Add `markers: [{ lon, lat, label }]`, `layers: [{ geo, label }]` for rivers or routes, and `fitTo: ["Biobío"]` or a `[lonMin, latMin, lonMax, latMax]` box to zoom.
 - Maps for a static site: `geo: { paths: { id: "M…Z" } }` takes outlines already projected (no projection runs); `views: [{ id, label, value }, …]` bakes several readings of one geometry into one SVG (switch with `data-view`, `plotagents/views`, or with CSS alone: `viewSelector: "#block:has(input[value={id}]:checked)"`); `highlight` + `highlightMode: "outline"` outlines without dimming, `highlightColor`/`highlightWidth` style the ring; `fitPadding: 0.01` tightens `fitTo`; `ariaLabel` names an untitled map for screen readers; `pathPrecision: 1, simplify: 0.5` shrink the paths; `fitTo: "mainland"` drops far islands; `microstates: true` draws Singapore or Malta as dots; world countries match by ISO-2 too.
 - Thousands of map dots: `markers` are lean (border, opacity and color on the group or one class per color); `stroke: false`, `opacity`, `minRadius`, `precision: 1` and a `tooltip` of their own shrink them further. `views[].markers` gives each view its own points (CSS switches them with the view); `only: [ids]` draws some regions of a `sprite` in the whole file's frame; `links.ends: { radius: [min, max], skip }` sizes or drops end dots; `edgeLabels: [{ at, label }]` writes names along an edge, outside the land; `inlineSize: false` lets page CSS size the SVG.
-- `gantt`: day `end` dates are inclusive; a row without `end` is a milestone. Always set `today` on a live plan. `collapsed: ["Phase 2"]` (or `true`) folds phases into one summary bar; in the browser a click on a phase toggles it.
+- `gantt`: day `end` dates are inclusive; a row without `end` is a milestone. `today` draws today's line on a live plan. `collapsed: ["Phase 2"]` (or `true`) folds phases into one summary bar; in the browser a click on a phase toggles it.
 - `network` + `layout: "force" | "circular" | "radial" | "concentric" | "clusters" | "tree" | "grid"` picks the placement; `curveness: 0` straightens edges.
 - `pointmap` draws on OpenStreetMap tiles by default (`tiles: "esri-gray"`, `"mapbox-light"` + `tilesKey`, or your own `{ url, attribution }`). Tiles load only when the SVG is inline or in `toHTML`, not inside `<img>`.
 - Your own look for every chart: `registerTheme("acme", { background, text, grid: { color, dash }, categorical: "tab10", font })` then `configure({ theme: "acme" })`.
@@ -98,13 +100,11 @@ seaborn names work (`histplot`, `kdeplot`, `boxplot`, `violinplot`, `lmplot`, `s
 
 ## Dashboards
 
-When someone asks for a dashboard, call `safeDashboard({ title, subtitle, source, data, kpis, charts, filters })` (tool: `toolDefinition({ kind: 'dashboard' })`). Layout, widths, shared colors and filters are decided for you:
+When someone asks for a dashboard, call `safeDashboard({ data, kpis, charts, filters })` (tool: `toolDefinition({ kind: 'dashboard' })`); `title`, `subtitle` and `source` are optional here too. Widths, rows, shared colors and filters are worked out for you:
 
-- `title` is the **question** the dashboard answers; a chart title, when you set one, states its finding.
-- At most **5 KPIs**, computed from `data` when possible: `{ label, field, agg: "sum", compare: { field: "year", current: 2025, previous: 2024 }, trendBy: "month" }`.
-- **4–6 charts**. The first time series (or the one with `primary: true`) goes full width; the rest fill balanced rows.
+- KPIs are computed from `data` when you give a field: `{ label, field, agg: "sum", compare: { field: "year", current: 2025, previous: 2024 }, trendBy: "month" }`. Up to 5 fit one row.
+- The first time series (or the chart with `primary: true`) goes full width; the rest fill balanced rows, for any number of charts.
 - `filters: ["region", "channel"]` become buttons that filter every chart and KPI.
-- No more than one donut; one `source` for the page.
 
 ## Outputs
 
