@@ -6,7 +6,7 @@ export type ChartType =
   | 'box' | 'violin' | 'strip' | 'swarm' | 'point' | 'radar'
   | 'treemap' | 'sunburst' | 'donut' | 'pie' | 'heatmap' | 'sankey' | 'kpi'
   | 'network' | 'chord' | 'pyramid' | 'flowchart' | 'gantt' | 'wordcloud' | 'choropleth' | 'symbolmap' | 'pointmap' | 'table' | 'corr' | 'pairplot'
-  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail' | 'ribbon'
+  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail' | 'ribbon' | 'dumbbell'
   // Aliases (seaborn and others)
   | 'barplot' | 'countplot' | 'lineplot' | 'scatterplot' | 'histplot' | 'kdeplot' | 'ecdfplot'
   | 'lmplot' | 'boxplot' | 'violinplot' | 'stripplot' | 'swarmplot' | 'beeswarm' | 'pointplot' | 'spider'
@@ -372,7 +372,7 @@ export interface Spec {
   /** bar with `baseline`: the name on the base line ("Chile" → "Chile · 100"); false drops the line. */
   baselineLabel?: string | false;
   horizontal?: boolean;
-  sort?: 'desc' | 'asc' | 'none' | 'alpha' | 'start';
+  sort?: 'desc' | 'asc' | 'none' | 'alpha' | 'start' | 'gap';
   top?: number;
   highlight?: string | string[];
   /** Dashed shapes (hatched fill + dashed outline): names, a data field, { field, equals } or true. */
@@ -818,6 +818,8 @@ export interface Spec {
   ticks?: Array<number | [number, string]>;
   /** dotplot: largest dot diameter in px. */
   dotSize?: number;
+  /** dumbbell: the last series minus the first at the end of each row, signed; a string also heads that column. */
+  diff?: boolean | string;
   /** ribbon: the field naming the row each part belongs to (default "row"). */
   row?: string;
   /** ribbon: the rows in order: `label` on the left (linking to `href`), `note` after the row total. */

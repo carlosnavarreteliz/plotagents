@@ -20,6 +20,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | To show | `type` | Key fields |
 |---|---|---|
 | Compare categories | `bar` | `x`, `y`, `series?`, `stack?` (`true` / `"percent"`), `top?` |
+| Two values per row and the distance between them (men vs women, before vs after) | `dumbbell` | `x` row, `y`, `series` (2+), `diff?` (last − first, signed), `sort?: "gap"`, `xDomain?` / `zero?` |
 | Count rows per category | `countplot` | `x` |
 | Mean per category with a CI | `barplot` or `point` | `x`, `y`, `hue?` |
 | Change over time | `line` | `x` date (`"2024-03"`) or year, `y`, `series?`; `ci: true` with several observations per x |
