@@ -52,7 +52,9 @@ export function toRows(data) {
     if (data === lastText) return lastTextRows;
     const rows = parseDelimited(data);
     if (!rows) return data;
-    lastText = data; lastTextRows = rows;
+    // Se guarda sólo un texto chico (lint, plot y describe leen el mismo
+    // spec): uno grande quedaría retenido después del último gráfico.
+    if (data.length <= 1 << 20) { lastText = data; lastTextRows = rows; }
     return rows;
   }
   if (typeof data !== 'object') return data;
@@ -162,6 +164,12 @@ export function packTable(rows) {
 
 /** Lo que `highlight` destaca, como Set de textos (null si no hay). */
 export const highlightSet = (spec) => (spec.highlight == null ? null : new Set([].concat(spec.highlight).map(String)));
+
+/** ¿Falta el valor? (undefined, null o texto vacío; el 0 y el false no faltan). */
+export const blank = (v) => v === undefined || v === null || v === '';
+
+/** `color` como campo (para agrupar por color) y no como un color literal (#hex, rgb(), hsl()). */
+export const colorField = (spec) => (typeof spec.color === 'string' && !/^\s*(#|(rgb|hsl)a?\()/i.test(spec.color) ? spec.color : undefined);
 
 /** Añade `v` a la lista de `k` en un Map de listas (la crea si falta). */
 export const push = (m, k, v) => {

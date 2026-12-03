@@ -40,9 +40,11 @@ export function measure(str, size = 12, weight = 400) {
 /** Recorta con elipsis para caber en `max` px. */
 export function truncate(str, max, size = 12, weight = 400) {
   str = String(str ?? '');
-  if (measure(str, size, weight) <= max) return str;
+  // Con holgura de redondeo: un ancho calculado como suma y resta de medidas
+  // (rightW − 10 − leadW) puede quedar 1e-14 bajo la medida del mismo texto.
+  if (measure(str, size, weight) <= max + 1e-9) return str;
   // Un solo recorrido (el ancho es aditivo): cortar de a una letra desde el final era cuadrático y un texto de 100 000 letras tardaba minutos.
-  const room = max - measure('…', size, weight);
+  const room = max + 1e-9 - measure('…', size, weight);
   let s = '', w = 0;
   for (const c of str) {
     const cw = measure(c, size, weight);

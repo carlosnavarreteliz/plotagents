@@ -146,3 +146,32 @@ test('css vars: a fallback right at the contrast threshold does not flip the lab
     assert.doesNotThrow(() => plot({ type: 'bar', horizontal: true, stack: 'percent', data, x: 'c', y: 'v', series: 's', palette, width: 600 }));
   }
 });
+
+test('skins: a style attribute before another painted color in the same tag stays well formed', async () => {
+  // The style grows as each presentation color is added to it; when it came
+  // before them, the positions still to rewrite used to shift and the SVG
+  // came out broken (`vvar(--pa-s4, …)ta-tip=`).
+  const { mergeSkins } = await import('../src/skins.js');
+  const a = '<svg><rect style="opacity:.5" fill="#111111" stroke="#222222" data-tip="x"/><path style="stroke:#555555" fill="#666666"></path></svg>';
+  const b = '<svg><rect style="opacity:.5" fill="#333333" stroke="#444444" data-tip="x"/><path style="stroke:#777777" fill="#888888"></path></svg>';
+  const out = mergeSkins([a, b], [null, 'html.x']);
+  assert.match(out, /<rect style="opacity:\.5;stroke:var\(--pa-s1\);fill:var\(--pa-s0\)" fill="#111111" stroke="#222222" data-tip="x"\/>/);
+  assert.match(out, /<path style="stroke:var\(--pa-s2, #555555\);fill:var\(--pa-s3\)" fill="#666666"><\/path>/);
+  const bare = mergeSkins([a, b], [null, 'html.x'], { bare: true, style: false });
+  assert.match(bare, /<rect style="opacity:\.5;stroke:var\(--pa-[\w]+, #222222\);fill:var\(--pa-[\w]+, #111111\)" data-tip="x"\/>/);
+  assert.match(bare, /<path style="stroke:var\(--pa-[\w]+, #555555\);fill:var\(--pa-[\w]+, #666666\)"><\/path>/);
+});
+
+test('skins: thousands of colors in one tag are rewritten in linear time', async () => {
+  // Every color used to rescan the SVG from the start (contextAt) and to copy
+  // it whole (rewrite): quadratic, seconds for a map or a dense scatter.
+  const { mergeSkins } = await import('../src/skins.js');
+  const n = 20000;
+  const a = `<svg><g data-c="${'#111111,'.repeat(n)}"></g>${'<circle fill="#123456"/>'.repeat(n)}</svg>`;
+  const b = `<svg><g data-c="${'#222222,'.repeat(n)}"></g>${'<circle fill="#654321"/>'.repeat(n)}</svg>`;
+  const t = process.cpuUsage();
+  const out = mergeSkins([a, b], [null, 'html.x']);
+  const ms = (process.cpuUsage(t).user) / 1000;
+  assert.equal(out.match(/style="fill:var\(--pa-s1\)"/g).length, n);
+  assert.ok(ms < 2000, `took ${ms.toFixed(0)} ms of CPU`);
+});

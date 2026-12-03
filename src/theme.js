@@ -118,7 +118,8 @@ export const ramps = {
 };
 for (const [k, f] of Object.entries(FAMILIES)) { ramps[k] = f.sequential; ramps[k + '-diverging'] = f.diverging; }
 
-const ownFamily = (name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(paletteFamilies, name) ? paletteFamilies[name] : null);
+/** La familia de paletas con ese nombre (sólo las propias, nunca del prototipo), o null. */
+export const familyOf = (name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(paletteFamilies, name) ? paletteFamilies[name] : null);
 
 /** Nombres de las familias de paletas (la de fábrica primero). */
 export const familyNames = () => Object.keys(paletteFamilies);
@@ -128,7 +129,7 @@ export const familyNames = () => Object.keys(paletteFamilies);
  * null si el nombre no es una familia.
  */
 export function familyColors(name, mode = 'light') {
-  const f = ownFamily(name);
+  const f = familyOf(name);
   if (!f) return null;
   const dark = mode === 'dark';
   return { categorical: dark ? f.dark : f.colors, sequential: dark ? f.sequentialDark : f.sequential, diverging: dark ? f.divergingDark : f.diverging };

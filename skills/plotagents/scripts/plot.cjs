@@ -60,7 +60,8 @@ if (flag('--lint')) {
   process.exit(reports.every((r) => r.ok) ? 0 : 1);
 }
 for (const r of reports) {
-  for (const w of [...(r.warnings || []), ...(r.suggestions || [])]) console.error(`note: ${w.message || w}${w.fix ? ` → ${w.fix}` : ''}`);
+  // Avisos y sugerencias: propuestas, no órdenes (el gráfico se dibuja igual).
+  for (const w of [...(r.warnings || []), ...(r.suggestions || [])]) console.error(`optional: ${w.message || w}${w.fix ? ` → ${w.fix}` : ''}`);
   if (!r.ok) {
     for (const e of r.errors || []) console.error(`error: ${e.message || e}${e.fix ? ` → ${e.fix}` : ''}`);
     process.exit(1);

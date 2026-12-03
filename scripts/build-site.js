@@ -446,14 +446,14 @@ ${examples.filter((e) => e.section === sec).map(card).join('\n')}
   const PLATES = [['gantt', 'w7'], ['geojson-propio', 'w5'], ['mapa-eeuu', 'w5'], ['treemap-niveles', 'w7'], ['regresion', 'w4'], ['violin', 'w4'], ['red', 'w4']].filter(([id]) => exById[id]);
 
   const RULES = ES ? [
-    ['El título dice el hallazgo', 'Una oración completa con la cifra clave. `lint` marca los títulos que solo nombran el gráfico; `describe` escribe el texto alternativo.'],
+    ['Sólo lo que pides', 'Los datos y los campos ya son un gráfico completo; título, bajada y fuente son opcionales, y `describe` escribe el texto alternativo igual.'],
     ['Un eje, siempre', 'Nada de doble eje: inventa correlaciones. `index: true` lleva todo a base 100 y `facet` dibuja paneles en una escala común.'],
     ['Etiquetas donde mira el ojo', 'Las líneas se rotulan en su extremo, los valores van sobre las barras y las etiquetas que chocan se separan con guías. Leyenda solo cuando hace falta.'],
     ['El color sigue a la entidad', 'Ocho colores aptos para daltonismo en un orden fijo. “Cobre” conserva su color al filtrar, al entrar en un grupo o al mover el slider.'],
     ['Honesto con la incertidumbre', 'Las estimaciones y proyecciones se rayan con `dashed`, nunca con un color nuevo, y la leyenda dice qué significa el rayado.'],
     ['SVG rápido y accesible', 'Cero dependencias, render en el servidor, un `aria-label` y un `<desc>` en cada gráfico y los datos densos agrupados en trazos.'],
   ] : [
-    ['The title states the finding', 'A full sentence with the key number. `lint` flags titles that only name the chart; `describe` writes the alt text.'],
+    ['Only what you ask for', 'The data and the fields are a whole chart; title, subtitle and source are optional, and `describe` writes the alt text either way.'],
     ['One axis, always', 'No dual axes: they invent correlations. `index: true` rebases to 100, `facet` draws panels on a shared scale.'],
     ['Labels where the eye is', 'Lines are labeled at their ends, values sit on the bars, colliding labels get leader lines. A legend only when it is needed.'],
     ['Color follows the entity', 'Eight colorblind-safe colors in a fixed order. “Copper” keeps its color when you filter, drill down or move the slider.'],
@@ -461,7 +461,7 @@ ${examples.filter((e) => e.section === sec).map(card).join('\n')}
     ['Fast, accessible SVG', 'Zero dependencies, server-side rendering, an `aria-label` and a `<desc>` in every chart, and dense data batched into paths.'],
   ];
   const VOCAB = ES ? [
-    ['title', '<b>El hallazgo</b>, como una oración con la cifra.'],
+    ['title', '<b>Opcional</b>: un título sobre el gráfico.'],
     ['subtitle', 'Cómo leerlo: medida, unidad, período.'],
     ['source', 'De dónde vienen los datos. Siempre.'],
     ['data', 'Filas, tal como llegan: <code>[{ region, sales }]</code>.'],
@@ -472,7 +472,7 @@ ${examples.filter((e) => e.section === sec).map(card).join('\n')}
     ['geo', 'Chile, EE. UU., el mundo o <b>tu propio GeoJSON</b>.'],
     ['locale', '<code>"es"</code> o <code>"en"</code>, para números y fechas.'],
   ] : [
-    ['title', '<b>The finding</b>, as a sentence with the number.'],
+    ['title', '<b>Optional</b>: a title above the chart.'],
     ['subtitle', 'How to read it: measure, unit, period.'],
     ['source', 'Where the data comes from. Always.'],
     ['data', 'Rows, as they come: <code>[{ region, sales }]</code>.'],
@@ -557,7 +557,7 @@ curl https://carlosnavarrete.cl/plotagents/llms.txt`,
   <div class="h-top mono"><span>plotagents · ${t('protocol', 'protocolo')} ${esc(pkg.version)}</span><span>MIT · ${t('zero dependencies', 'cero dependencias')} · SVG</span></div>
   <h1>${t('Charts are a language. Now <em>AI speaks it.</em>', 'Los gráficos son un lenguaje. Ahora <em>la IA lo habla.</em>')}</h1>
   <div class="hero-row">
-    <p class="lede">${t('plotagents is an open protocol between a model and the page. The model says what a chart <b>means</b>: the data, the finding, the unit. The library answers with a <b>finished, accessible chart</b>, or with the exact fix it needs.', 'plotagents es un protocolo abierto entre un modelo y la página. El modelo dice lo que un gráfico <b>significa</b>: los datos, el hallazgo, la unidad. La biblioteca responde con un <b>gráfico terminado y accesible</b>, o con la corrección exacta que le falta.')}</p>
+    <p class="lede">${t('plotagents is an open protocol between a model and the page. The model says what a chart <b>means</b>: the data, the role of each field, the unit. The library answers with a <b>finished, accessible chart</b>, or with the exact fix it needs.', 'plotagents es un protocolo abierto entre un modelo y la página. El modelo dice lo que un gráfico <b>significa</b>: los datos, el rol de cada campo, la unidad. La biblioteca responde con un <b>gráfico terminado y accesible</b>, o con la corrección exacta que le falta.')}</p>
     <div class="hero-act">
       <span class="install"><span class="pr">$</span> npm install plotagents <button class="copy" type="button" data-copy="npm install plotagents">${t('Copy', 'Copiar')}</button></span>
       <div class="row">
@@ -594,7 +594,7 @@ ${skillBlock}
     <p class="sub">${t('A model is good at knowing what the data says and bad at placing tick labels. So the protocol asks only for meaning, and keeps the craft on this side of the wire.', 'Un modelo es bueno para saber qué dicen los datos y malo para ubicar las etiquetas de un eje. Por eso el protocolo le pide solo el significado y deja el oficio de este lado.')}</p>
   </div>
   <div class="steps">
-    <div class="step"><span class="n">01</span><h3>${t('Say', 'Decir')}</h3><p>${t('The model describes the chart, not the drawing: rows of data, the role of each field, and a title that states the finding.', 'El modelo describe el gráfico, no el dibujo: filas de datos, el rol de cada campo y un título que dice el hallazgo.')}</p></div>
+    <div class="step"><span class="n">01</span><h3>${t('Say', 'Decir')}</h3><p>${t('The model describes the chart, not the drawing: rows of data and the role of each field.', 'El modelo describe el gráfico, no el dibujo: filas de datos y el rol de cada campo.')}</p></div>
     <div class="step"><span class="n">02</span><h3>${t('Check', 'Revisar')}</h3><p>${t('<code>safePlot</code> never throws. It validates against the JSON Schema and the design rules before anything is drawn.', '<code>safePlot</code> nunca lanza errores. Valida contra el JSON Schema y las reglas de diseño antes de dibujar nada.')}</p></div>
     <div class="step"><span class="n">03</span><h3>${t('Repair', 'Corregir')}</h3><p>${t('Every issue carries a <code>fix</code> written for a model to read. It applies the fix and calls again, usually once.', 'Cada problema trae un <code>fix</code> escrito para que lo lea un modelo. Lo aplica y vuelve a llamar, casi siempre una sola vez.')}</p></div>
     <div class="step"><span class="n">04</span><h3>${t('Show', 'Mostrar')}</h3><p>${t('An SVG comes back with its alt text in <code>description</code>, so the model can read what it drew before it answers.', 'Vuelve un SVG con su texto alternativo en <code>description</code>, así el modelo puede leer lo que dibujó antes de responder.')}</p></div>

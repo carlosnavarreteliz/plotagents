@@ -3,7 +3,9 @@
 // (drill-down) y migas de pan.
 import { ensureData, requireField, num, fieldsOf, fieldKind, PlotError } from './data.js';
 import { mix } from './theme.js';
-import { formatNumber } from './format.js';
+import { shareFmt } from './format.js';
+
+export { shareFmt };
 import { el, g, text } from './svg.js';
 import { measure, truncate } from './text.js';
 import { isEn } from './i18n.js';
@@ -99,14 +101,6 @@ export function assignColors(displayRoot, theme, spec, { single = false } = {}) 
   rec(displayRoot);
 }
 
-export function shareFmt(locale) {
-  return (v, total) => {
-    const p = total > 0 ? (v / total) * 100 : 0;
-    // Una parte que no es cero no se escribe «0 %»: se dice que es menos de 0,1 %.
-    if (p > 0 && p < 0.05) return '<' + formatNumber(0.1, 1, locale) + '%';
-    return formatNumber(p, p < 1 ? 1 : p < 10 ? 1 : 0, locale, true) + '%';
-  };
-}
 
 export const SEP = ' › ';
 

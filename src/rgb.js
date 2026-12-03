@@ -5,9 +5,10 @@
  * cálculo de color pasa por aquí: un `rgb(…)` que llega como hex roto da negro,
  * y un texto negro sobre una barra oscura es un rótulo que no se lee.
  */
+const RGB_FN = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i;
 export function parseRgb(color) {
   const c = String(color ?? '').trim();
-  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c);
+  const m = RGB_FN.exec(c);
   if (m) return [+m[1], +m[2], +m[3]].map((v) => Math.max(0, Math.min(255, Math.round(v))));
   let h = c.replace('#', '');
   if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((x) => x + x).join('');
@@ -22,6 +23,25 @@ export const isColor = (c) => typeof c === 'string' && COLOR_RE.test(c.trim());
 
 /** ¿Es un hex de 3 o 6 dígitos (#abc, #aabbcc)? */
 export const isHex = (c) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c ?? ''));
+
+/** ¿Es un `rgb(r, g, b)` / `rgba(…)` que parseRgb sabe leer? */
+export const isRgbFn = (c) => RGB_FN.test(String(c ?? '').trim());
+
+/** ¿Un color que se puede mezclar y medir (hex o rgb())? */
+export const isMixable = (c) => isHex(String(c ?? '').trim()) || isRgbFn(c);
+
+// Colores como aparecen en un SVG terminado: hex, rgb()/rgba(), hsl()/hsla()
+// (las pieles los reemplazan; las huellas de los ids los ignoran).
+export const COLOR_TOKEN = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
+/** Lo mismo, y un `var(--x, respaldo)` entero como un solo color. */
+export const COLOR_OR_VAR = new RegExp(`var\\(\\s*--[\\w-]+\\s*,\\s*(?:${COLOR_TOKEN.source})\\s*\\)|${COLOR_TOKEN.source}`, 'g');
+
+/** Hash FNV-1a de 32 bits en base 36: corto y estable (clases e ids). */
+export function fnv(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
 
 // ── Matemática de color compartida (theme, palette, colorscales) ───────────
 /** Canal sRGB 0–255 → lineal 0–1. */

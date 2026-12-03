@@ -4,13 +4,14 @@
 import { ensureData, fieldsOf, fieldKind, uniq, num, PlotError, toRows } from './data.js';
 import { inferType, TYPES, normalizeType } from './infer.js';
 import { validatePalette } from './palette.js';
-import { themeFor, themes, palettes, ramps, isColor, familyNames, paletteFamilies } from './theme.js';
+import { themeFor, themes, palettes, ramps, isColor, familyNames, familyOf } from './theme.js';
 import { resolveColorScale, colorScaleNames, RAINBOW } from './colorscales.js';
 import { schema } from './schema.js';
 import { parseDate } from './format.js';
-import { binnedScale } from './colorscales.js';
+import { binnedScale, withMidClass } from './colorscales.js';
 import { autoLocale } from './i18n.js';
 import { COLUMN_TYPES, columnType } from './charts/table.js';
+import { VIEW_ID } from './viewcss.js';
 
 /** El índice registra aquí un dibujo de prueba (para revisar coincidencias de mapas). */
 let RENDER_PROBE = null;
@@ -49,7 +50,9 @@ function lintSpec(spec = {}) {
   const presetNodes = spec.data === undefined && Array.isArray(spec.nodes) && spec.nodes.length && /^(preset|fixed|fija|posiciones)$/i.test(String(spec.layout ?? ''));
   // Un riel puede venir sin filas: todos sus extremos como números.
   const railOnly = spec.data === undefined && typeof spec.type === 'string' && normalizeType(spec.type.trim())[0] === 'rail';
-  try { data = spec.type === 'kpi' || spec.items || rawWords || presetNodes || linkageOnly || railOnly ? [] : ensureData(spec); } catch (e) { err('data', e.message.split('\n')[0], 'Pasa `data` como arreglo de filas: [{ categoria: "A", valor: 10 }]'); }
+  // Una pirámide con vistas puede traer los datos sólo en ellas: se revisa la primera.
+  const viewData = spec.data === undefined && Array.isArray(spec.views) && spec.views[0] && typeof spec.views[0] === 'object' && spec.views[0].data !== undefined ? spec.views[0].data : undefined;
+  try { data = spec.type === 'kpi' || spec.items || rawWords || presetNodes || linkageOnly || railOnly ? [] : ensureData(viewData !== undefined ? { data: viewData } : spec); } catch (e) { err('data', e.message.split('\n')[0], 'Pasa `data` como arreglo de filas: [{ categoria: "A", valor: 10 }]'); }
   const type = spec.type && spec.type !== 'auto' ? normalizeType(String(spec.type).trim())[0] : inferType(spec, data);
   if (!KNOWN_TYPES.has(type)) err('type', `Tipo "${spec.type}" no soportado.`, `Usa uno de: ${[...KNOWN_TYPES].join(', ')}`);
   const fields = fieldsOf(data);
@@ -62,9 +65,7 @@ function lintSpec(spec = {}) {
     check(spec.from, 'from'); check(spec.to, 'to'); if (type === 'dendrogram') check(spec.sub, 'sub');
   } else if (type !== 'kpi' && !rawWords && !linkageOnly && !railOnly && !errors.length && !(type === 'network' && Array.isArray(spec.nodes) && spec.nodes.length && /^(preset|fixed|fija|posiciones)$/i.test(String(spec.layout ?? '')))) err('empty', 'No hay filas en `data`.', 'Entrega al menos una fila.');
 
-  // Título, bajada y fuente son opcionales (el gráfico puede ir dentro de una
-  // página que ya los tiene). Si hay título, mejor que diga el hallazgo.
-  if (typeof spec.title === 'string' && !/\d/.test(spec.title) && /^(evoluci[oó]n|distribuci[oó]n|comparaci[oó]n|ranking|gr[aá]fico|ventas|total|resumen)\b|\b(por|seg[uú]n|vs\.?)\s+\w+$/i.test(spec.title.trim())) sug('title-fact', 'El título describe el gráfico pero no dice qué muestra.', 'Un buen título es un hecho, idealmente con la cifra clave.');
+  // Título, bajada y fuente son opcionales y libres: lint no opina sobre ellos.
 
   const series = spec.series ?? spec.color;
   const nSeries = series && fields.includes(series) ? uniq(data.map((r) => String(r[series]))).length : Array.isArray(spec.y) ? spec.y.length : 1;
@@ -124,7 +125,7 @@ function lintSpec(spec = {}) {
     const th = themeFor(spec);
     const n = Math.max(2, Math.min(th.categorical.length, nSeries));
     // Una familia apagada a propósito se valida con su propio piso de croma.
-    const fam = typeof spec.palette === 'string' && Object.prototype.hasOwnProperty.call(paletteFamilies, spec.palette) ? paletteFamilies[spec.palette] : null;
+    const fam = familyOf(spec.palette);
     const rep = validatePalette(th.categorical.slice(0, n), { mode: th.mode, surface: th.surface, pairs: type === 'scatter' || type === 'bubble' ? 'all' : 'adjacent', ...(fam?.minChroma ? { minChroma: fam.minChroma } : {}) });
     for (const c of rep.checks) if (c.status === 'fail') warn('palette-' + c.name, `Paleta: ${c.detail}`, 'Cambia el orden o los tonos, o usa la paleta de fábrica.');
   }
@@ -165,6 +166,8 @@ function lintSpec(spec = {}) {
     const small = [...counts].filter(([, n]) => n < 5).map(([k]) => k);
     if (small.length) sug('few-per-group', `Grupos con menos de 5 datos: ${small.slice(0, 4).join(', ')}.`, '`type: "strip"` o `points: true` muestran cada observación.');
   }
+  if (spec.fixedRadius && ['strip', 'box', 'violin', 'point'].includes(type)) sug('fixedradius-swarm', L('`fixedRadius` es del enjambre (swarm): en strip el radio ya es fijo.', '`fixedRadius` belongs to swarm: in strip the radius is already fixed.'), L('Quita `fixedRadius`, o usa `type: "swarm"`.', 'Drop `fixedRadius`, or use `type: "swarm"`.'));
+  if (spec.leanDots && type !== 'strip' && type !== 'swarm') sug('lean-dots-type', L('`leanDots` sólo cambia los puntos de strip y swarm.', '`leanDots` only changes the dots of strip and swarm.'), L('Quítalo, o usa `type: "swarm"`.', 'Drop it, or use `type: "swarm"`.'));
   if (type === 'heatmap' && data.length) {
     for (const k of ['rowHref', 'colHref', 'rowTip', 'cellColor']) if (typeof spec[k] === 'string') check(spec[k], k);
     if (typeof spec.cellColor === 'string' && fields.includes(spec.cellColor)) {
@@ -181,6 +184,7 @@ function lintSpec(spec = {}) {
         if (stray.length) sug('groupcolors-unknown', L(`\`groupColors\` nombra grupos que no están en los datos: ${stray.slice(0, 4).join(', ')}.`, `\`groupColors\` names groups that are not in the data: ${stray.slice(0, 4).join(', ')}.`), L('Usa los valores del campo de grupo, tal cual.', 'Use the values of the group field, exactly.'));
       }
     }
+    if (spec.groupStripe !== undefined && !(spec.groupColors && typeof spec.groupColors === 'object')) sug('groupstripe-no-colors', L('`groupStripe` ubica la franja de `groupColors`, y no hay `groupColors`: no hace nada.', '`groupStripe` places the stripe of `groupColors`, and there is no `groupColors`: it does nothing.'), 'groupColors: { "Minería": "#b5651d" }');
     if (spec.midClass && typeof spec.midClass === 'object' && !isColor(spec.midClass.color)) warn('midclass-color', L('`midClass.color` no es un color: la clase del medio va en el tinte del tema.', '`midClass.color` is not a color: the middle class takes the theme tint.'), 'midClass: { color: "#f3ece0" }');
     if (spec.diagonal && !(typeof spec.diagonal === 'string' || (typeof spec.diagonal === 'object' && spec.diagonal.label))) sug('diagonal-label', L('La diagonal va aparte pero sin nombre: la leyenda no dice qué significa.', 'The diagonal is drawn apart but unnamed: the legend does not say what it means.'), L('diagonal: { label: "Vive donde nació" }', 'diagonal: { label: "Lives where born" }'));
   }
@@ -309,7 +313,6 @@ const EN = {
   type: (m) => [`Chart type "${qs(m.message)[0]}" is not supported.`, `Use one of: ${after(m.fix)}`],
   field: (m) => { const [f] = qs(m.message); const role = (/\(([^)]+)\)/.exec(m.message) || [])[1]; return [`The field "${f}" (${role}) does not exist.`, `Available fields: ${after(m.fix)}`]; },
   empty: () => ['`data` has no rows.', 'Pass at least one row.'],
-  'title-fact': () => ['The title describes the chart but does not say what it shows.', 'A good title is a fact, ideally with the key number.'],
   'series-max': (m) => { const k = +(m.message.match(/solo hay (\d+)/) || [, 8])[1]; return [`${n0(m.message)} series: there are only ${k} distinguishable colors; from the ${k + 1}th on they turn gray.`, 'Fold the tail into "Other", use `highlight` or split into several charts.']; },
   'one-bar': () => ['A single bar compares nothing.', 'Use `type: "kpi"` to show the number.'],
   'too-many-bars': (m) => [`${n0(m.message)} categories: the 25 largest will be shown and the rest folded into "Other".`, 'Set `top: N` to control the cut.'],
@@ -425,7 +428,7 @@ const THEME_KEYS = 'extends mode name surface background ink text lede muted gri
 const PALETTE_NAMES = () => [...Object.keys(palettes), ...Object.values(colorScaleNames()).flat()];
 const MAPS = new Set(['choropleth', 'symbolmap', 'pointmap']);
 
-function checkOptions(spec, { type, data, fields, err, warn, L }) {
+function checkOptions(spec, { type, data, fields, err, warn, sug, L }) {
   const q = (v) => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
   const enumCheck = (key, value, allowed, example) => {
     if (typeof value !== 'string' || allowed.includes(value)) return;
@@ -445,7 +448,8 @@ function checkOptions(spec, { type, data, fields, err, warn, L }) {
 
   // 2. Valores fuera de catálogo.
   // Escala por clases: cortes en orden y un color más que cortes.
-  try { binnedScale(spec); } catch (e) {
+  // Con `midClass`, los colores pueden venir sin el del medio (se inserta).
+  try { binnedScale(withMidClass(spec, '#000')); } catch (e) {
     err('colorscale-breaks', e.message.split('\n')[0], e.hint || 'colorScale: { colors: [a, b, c], breaks: [0, 10] }');
   }
   if (spec.clamp && !(Array.isArray(spec.xDomain) || Array.isArray(spec.yDomain) || Array.isArray(spec.valueDomain))) {
@@ -467,6 +471,21 @@ function checkOptions(spec, { type, data, fields, err, warn, L }) {
   }
   for (const k of ['xScale', 'yScale']) if (spec[k] !== undefined) enumCheck(k, spec[k], SCALES, '"linear", "log"');
   if (spec.curve !== undefined) enumCheck('curve', spec.curve, CURVES);
+  if (spec.groupStripe !== undefined) enumCheck('groupStripe', spec.groupStripe, ['grid', 'labels'], '"grid", "labels"');
+  if (spec.subWidth !== undefined) enumCheck('subWidth', spec.subWidth, ['label', 'full'], '"label", "full"');
+  if (spec.xLabelPosition !== undefined) enumCheck('xLabelPosition', spec.xLabelPosition, ['top', 'bottom'], '"top", "bottom"');
+  for (const k of ['stackGap', 'rowLabelWidth']) {
+    if (spec[k] !== undefined && spec[k] !== null && !(Number.isFinite(+spec[k]) && +spec[k] >= (k === 'stackGap' ? 0 : 1e-9) && typeof spec[k] !== 'boolean')) {
+      err('enum-' + k, L(`\`${k}: ${q(spec[k])}\` debe ser un número ${k === 'stackGap' ? '≥ 0 (px)' : '> 0 (px, o fracción del ancho ≤ 1)'}.`, `\`${k}: ${q(spec[k])}\` must be a number ${k === 'stackGap' ? '≥ 0 (px)' : '> 0 (px, or a fraction of the width ≤ 1)'}.`), k === 'stackGap' ? 'stackGap: 0' : 'rowLabelWidth: 0.4');
+    }
+  }
+  if (type === 'sankey' && spec.labelWidth !== undefined && spec.labelWidth !== null) {
+    const lw = spec.labelWidth;
+    const parts = Array.isArray(lw) ? lw : typeof lw === 'object' ? [lw.left, lw.right].filter((v) => v !== undefined) : [lw];
+    if ((Array.isArray(lw) && lw.length !== 2) || !parts.every((v) => Number.isFinite(+v) && +v > 0)) err('sankey-label-width', L('`labelWidth` en un sankey es un número > 0 (px, o fracción del ancho ≤ 1), [izquierda, derecha] o { left, right }.', '`labelWidth` in a sankey is a number > 0 (px, or a fraction of the width ≤ 1), [left, right] or { left, right }.'), 'labelWidth: [0.3, 0.22]');
+  }
+  if (typeof spec.rowLine === 'string') enumCheck('rowLine', spec.rowLine, ['dashed'], 'true, false, "dashed"');
+  if (typeof spec.clamp === 'string') enumCheck('clamp', spec.clamp, ['always'], 'true, false, "always"');
   if (spec.tileLabels !== undefined) enumCheck('tileLabels', spec.tileLabels, ['auto', 'wrap'], '"auto", "wrap"');
   if (spec.shareOf !== undefined) enumCheck('shareOf', spec.shareOf, ['group', 'total', 'both'], '"group", "total", "both"');
   if (spec.lineWidths !== undefined && (typeof spec.lineWidths !== 'object' || Array.isArray(spec.lineWidths) || Object.values(spec.lineWidths).some((v) => !(+v > 0)))) {
@@ -490,14 +509,14 @@ function checkOptions(spec, { type, data, fields, err, warn, L }) {
   }
   // Mapas: vistas, trazos compactos y microestados.
   if (spec.views !== undefined && spec.views !== null) {
-    if (type !== 'choropleth') warn('views-type', L('`views` sólo aplica a mapas coropléticos: se ignora.', '`views` only applies to choropleth maps: it is ignored.'), L('Usa `type: "choropleth"`, o un gráfico por vista.', 'Use `type: "choropleth"`, or one chart per view.'));
+    if (type !== 'choropleth' && type !== 'pyramid') warn('views-type', L('`views` sólo aplica a mapas coropléticos y pirámides: se ignora.', '`views` only applies to choropleth maps and pyramids: it is ignored.'), L('Usa `type: "choropleth"` o `"pyramid"`, o un gráfico por vista.', 'Use `type: "choropleth"` or `"pyramid"`, or one chart per view.'));
     else if (!Array.isArray(spec.views) || !spec.views.length) err('views-list', L('`views` debe ser una lista de vistas.', '`views` must be a list of views.'), 'views: [{ id: "poblacion", value: "poblacion" }, { id: "inmigrantes", value: "pct_inmigrantes" }]');
     else {
       const ids = new Set();
       spec.views.forEach((v, i) => {
         if (!v || typeof v !== 'object') return err('views-item', L(`views[${i}] debe ser un objeto.`, `views[${i}] must be an object.`), '{ id: "inmigrantes", value: "pct_inmigrantes" }');
         const id = v.id === undefined ? String(i) : String(v.id);
-        if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) err('views-id', L(`views[${i}].id "${id}" no sirve en un atributo.`, `views[${i}].id "${id}" cannot go in an attribute.`), L('Usa minúsculas, dígitos, "-" o "_": id: "inmigrantes".', 'Use lowercase letters, digits, "-" or "_": id: "migrants".'));
+        if (!VIEW_ID.test(id)) err('views-id', L(`views[${i}].id "${id}" no sirve en un atributo.`, `views[${i}].id "${id}" cannot go in an attribute.`), L('Usa minúsculas, dígitos, "-" o "_": id: "inmigrantes".', 'Use lowercase letters, digits, "-" or "_": id: "migrants".'));
         else if (ids.has(id)) err('views-id', L(`Dos vistas se llaman "${id}".`, `Two views are called "${id}".`), L('Cada vista necesita un `id` distinto.', 'Each view needs its own `id`.'));
         ids.add(id);
         const rows = Array.isArray(v.data) ? v.data : data;
@@ -512,6 +531,44 @@ function checkOptions(spec, { type, data, fields, err, warn, L }) {
   if (spec.simplify !== undefined && !(+spec.simplify >= 0)) err('simplify', L('`simplify` es una tolerancia en píxeles: un número ≥ 0.', '`simplify` is a tolerance in pixels: a number ≥ 0.'), 'simplify: 0.5');
   else if (+spec.simplify > 2) warn('simplify-coarse', L(`\`simplify: ${spec.simplify}\` borra detalles que se ven: las costas y las comunas chicas pierden su forma.`, `\`simplify: ${spec.simplify}\` removes visible detail: coastlines and small regions lose their shape.`), L('Entre 0,3 y 1 px no se nota en la página.', '0.3 to 1 px is invisible on a page.'));
   if (spec.microstates !== undefined && typeof spec.microstates !== 'boolean' && spec.microstates !== 'all') err('enum-microstates', L(`\`microstates: ${q(spec.microstates)}\` no es válido.`, `\`microstates: ${q(spec.microstates)}\` is not valid.`), 'microstates: true | "all"');
+  // Lo destacado, el encuadre, las vistas por selector y las líneas.
+  if (spec.highlightMode !== undefined) { if (typeof spec.highlightMode !== 'string') err('enum-highlightMode', L('`highlightMode` es "dim" u "outline".', '`highlightMode` is "dim" or "outline".'), 'highlightMode: "outline"'); else enumCheck('highlightMode', spec.highlightMode, ['dim', 'outline']); }
+  if (spec.highlightWidth !== undefined && !(+spec.highlightWidth > 0)) err('highlight-width', L('`highlightWidth` es un ancho en píxeles mayor que 0.', '`highlightWidth` is a width in pixels above 0.'), 'highlightWidth: 3');
+  if (MAPS.has(type) && spec.highlight === undefined && !(Array.isArray(spec.views) && spec.views.some((v) => v && v.highlight !== undefined)) && ['highlightMode', 'highlightColor', 'highlightWidth'].some((k) => spec[k] !== undefined)) warn('highlight-none', L('`highlightMode`, `highlightColor` y `highlightWidth` dibujan lo destacado, y no hay `highlight`: no hacen nada.', '`highlightMode`, `highlightColor` and `highlightWidth` draw what is highlighted, and there is no `highlight`: they do nothing.'), 'highlight: "Biobío"');
+  if (spec.fitPadding !== undefined && spec.fitPadding !== null) {
+    const fp = spec.fitPadding;
+    if (!((typeof fp === 'number' && fp >= 0 && fp <= 1) || (typeof fp === 'string' && /^\s*\d+(\.\d+)?\s*px\s*$/i.test(fp)))) err('fit-padding', L(`\`fitPadding: ${q(fp)}\` es una fracción entre 0 y 1 (0.06) o píxeles ("12px").`, `\`fitPadding: ${q(fp)}\` is a fraction from 0 to 1 (0.06) or pixels ("12px").`), 'fitPadding: 0.02');
+    else if (spec.fitTo === undefined || spec.fitTo === null) warn('fit-padding-alone', L('`fitPadding` es el margen de lo encuadrado con `fitTo`, y no hay `fitTo`: no hace nada.', '`fitPadding` is the margin of what `fitTo` frames, and there is no `fitTo`: it does nothing.'), 'fitTo: ["Biobío"]');
+  }
+  if (spec.viewSelector !== undefined && spec.viewSelector !== null) {
+    const vs = spec.viewSelector;
+    if (typeof vs === 'string' && !vs.includes('{id}')) err('view-selector', L('`viewSelector` necesita {id}: si no, todas las vistas tendrían el mismo selector.', '`viewSelector` needs {id}: otherwise every view would get the same selector.'), 'viewSelector: "#mapa:has(input[value={id}]:checked)"');
+    else if (typeof vs === 'string' && /[<&{};]|\/\*/.test(vs.split('{id}').join('x'))) err('view-selector', L('`viewSelector` no sirve como selector: sin llaves, punto y coma, comentarios, "<" ni "&".', '`viewSelector` is not a usable selector: no braces, semicolons, comments, "<" or "&".'), 'viewSelector: ".mostrar-{id}"');
+    else if (typeof vs !== 'string' && typeof vs !== 'function') err('view-selector', L('`viewSelector` es un texto con {id}.', '`viewSelector` is a string with {id}.'), 'viewSelector: ".mostrar-{id}"');
+    else if (!Array.isArray(spec.views)) warn('view-selector-alone', L('`viewSelector` cambia de vista, y no hay `views`: no hace nada.', '`viewSelector` switches views, and there are no `views`: it does nothing.'), 'views: [{ id: "a", value: "a" }, { id: "b", value: "b" }]');
+  }
+  for (const lk of [spec.links, ...(Array.isArray(spec.views) ? spec.views.map((v) => v && v.links) : [])]) {
+    if (lk && typeof lk === 'object' && !Array.isArray(lk) && lk.widthScale !== undefined) enumCheck('widthScale', lk.widthScale, ['linear', 'sqrt']);
+    const e = lk && typeof lk === 'object' && !Array.isArray(lk) ? lk.ends : null;
+    if (e && typeof e === 'object') {
+      if (e.scale !== undefined) enumCheck('ends.scale', e.scale, ['sqrt', 'linear']);
+      if (Array.isArray(e.radius) && !(e.radius.length === 2 && +e.radius[0] >= 0 && +e.radius[1] >= +e.radius[0])) err('ends-radius', L('`links.ends.radius` es un número o [mín, máx] con 0 ≤ mín ≤ máx.', '`links.ends.radius` is a number or [min, max] with 0 ≤ min ≤ max.'), 'ends: { radius: [1.5, 6] }');
+    }
+  }
+  // Marcadores: borde, opacidad, radios y decimales.
+  for (const mk of [spec.markers, ...(Array.isArray(spec.views) ? spec.views.map((v) => v && v.markers) : [])]) {
+    if (!mk || typeof mk !== 'object' || Array.isArray(mk)) continue;
+    if (mk.opacity !== undefined && !(+mk.opacity >= 0 && +mk.opacity <= 1)) err('markers-opacity', L('`markers.opacity` es un número entre 0 y 1.', '`markers.opacity` is a number from 0 to 1.'), 'opacity: 0.8');
+    if (mk.precision !== undefined && ![0, 1, 2, 3].includes(+mk.precision)) err('markers-precision', L('`markers.precision` son decimales: 0, 1, 2 o 3.', '`markers.precision` is decimals: 0, 1, 2 or 3.'), 'precision: 1');
+    for (const k of ['minRadius', 'strokeWidth', 'inset']) if (mk[k] !== undefined && !(+mk[k] >= 0)) err('markers-' + k, L(`\`markers.${k}\` es un número de 0 o más.`, `\`markers.${k}\` is a number of 0 or more.`), `${k}: 1.5`);
+    if (+mk.minRadius > +(mk.maxRadius ?? 14)) warn('markers-min-radius', L('`markers.minRadius` pasa a `maxRadius`: todos los puntos quedan del mismo tamaño.', '`markers.minRadius` is above `maxRadius`: every dot ends up the same size.'), 'minRadius: 1.5, maxRadius: 8');
+  }
+  if (spec.edgeLabels !== undefined && spec.edgeLabels !== null && spec.edgeLabels !== false) {
+    const e = spec.edgeLabels;
+    if (!Array.isArray(e) && !(e && typeof e === 'object' && Array.isArray(e.data))) err('edge-labels', L('`edgeLabels` es una lista [{ at, label }] o { data, side, max }.', '`edgeLabels` is a list [{ at, label }] or { data, side, max }.'), 'edgeLabels: [{ at: "13", label: "Santiago" }]');
+    else if (!Array.isArray(e) && e.side !== undefined) enumCheck('edgeLabels.side', e.side, ['bottom', 'top', 'right', 'left']);
+  }
+  if (spec.inlineSize !== undefined && typeof spec.inlineSize !== 'boolean') err('inline-size', L('`inlineSize` es true o false.', '`inlineSize` is true or false.'), 'inlineSize: false');
   if (MAPS.has(type) && spec.fitTo === 'mainland' && spec.geo === 'world') warn('fit-mainland-world', L('`fitTo: "mainland"` busca islas lejanas de un país; en el mundo deja fuera continentes.', '`fitTo: "mainland"` looks for one country\'s far islands; on the world it leaves out continents.'), L('Quita `fitTo`, o encuadra con una caja [lon0, lat0, lon1, lat1].', 'Drop `fitTo`, or frame with a box [lon0, lat0, lon1, lat1].'));
   // Un token secreto de Mapbox quedaría a la vista en el SVG.
   const token = spec.tilesKey ?? (spec.tiles && typeof spec.tiles === 'object' ? spec.tiles.key ?? (/[?&]access_token=([^&]+)/.exec(String(spec.tiles.url || '')) || [])[1] : undefined);
@@ -530,7 +587,13 @@ function checkOptions(spec, { type, data, fields, err, warn, L }) {
         const near = didYouMean(base, all);
         err('colorscale-unknown', L(`La escala de color "${nameOf}" no existe.`, `The color scale "${nameOf}" does not exist.`), (near ? L(`¿Quisiste decir "${near}"? `, `Did you mean "${near}"? `) : '') + L('Usa un nombre de matplotlib ("viridis", "Blues", "RdBu", "coolwarm"…; `_r` invierte) o una lista de colores hex.', 'Use a matplotlib name ("viridis", "Blues", "RdBu", "coolwarm"…; `_r` reverses) or a list of hex colors.'));
       } else err('colorscale-unknown', L(`\`${key}\` no se entiende.`, `\`${key}\` is not understood.`), L('Usa un nombre ("viridis"), al menos dos colores (["#FFF", "steelblue"]) o { name, reverse, mid }.', 'Use a name ("viridis"), at least two colors (["#FFF", "steelblue"]) or { name, reverse, mid }.'));
-    } else if (cs.kind === 'qualitative') {
+    } else if (Array.isArray(v) || (v && typeof v === 'object' && Array.isArray(v.colors) && !Array.isArray(v.breaks))) {
+      // Un color que la escala no entiende se descartaba en silencio.
+      const list = Array.isArray(v) ? v : v.colors;
+      const bad = list.filter((c) => !/^\s*var\(/.test(String(c)) && !resolveColorScale([c, c]));
+      if (bad.length) warn('colorscale-color', L(`\`${key}\` trae colores que no se entienden y se omiten: ${bad.map(q).join(', ')}.`, `\`${key}\` has colors that are not understood and are dropped: ${bad.map(q).join(', ')}.`), L('Usa hex ("#3A47B8"), rgb() o un nombre CSS.', 'Use hex ("#3A47B8"), rgb() or a CSS name.'));
+    }
+    if (!cs) { /* ya dicho */ } else if (cs.kind === 'qualitative') {
       err('colorscale-qualitative', L(`"${cs.name}" es una paleta cualitativa: no sirve para una escala continua.`, `"${cs.name}" is a qualitative palette: it cannot be a continuous scale.`), L(`Usa \`palette: "${cs.name}"\` para categorías, o una escala como "viridis" o "Blues".`, `Use \`palette: "${cs.name}"\` for categories, or a scale such as "viridis" or "Blues".`));
     } else if (RAINBOW.has(cs.name.replace(/_r$/, ''))) {
       warn('colorscale-rainbow', L(`"${cs.name}" es un arcoíris: inventa bordes, no se lee en escala de grises ni con daltonismo.`, `"${cs.name}" is a rainbow map: it invents edges and fails in grayscale and for color-blind readers.`), L('Usa "viridis" (o "turbo" si necesitas muchos tonos).', 'Use "viridis" (or "turbo" if you need many hues).'));

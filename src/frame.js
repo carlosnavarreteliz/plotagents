@@ -5,6 +5,8 @@ import { measure, wrap, truncate } from './text.js';
 import { FONT, FONT_CSS } from './theme.js';
 import { ctx } from './context.js';
 import { words } from './i18n.js';
+import { blank } from './data.js';
+import { COLOR_OR_VAR, fnv } from './rgb.js';
 
 export const SIZES = {
   title: 22,
@@ -86,8 +88,10 @@ export function createFrame(spec, theme, defaults = {}) {
      * Dibuja la leyenda y devuelve el área de trazado restante. La leyenda va
      * arriba por defecto; `legend: "bottom" | "left" | "right"` la mueve.
      */
-    layout(legend = [], opts = {}) {
+    layout(legend = [], opts0 = {}) {
       let ly = y;
+      // El degradado de una rampa: un id del gráfico, no de sus colores (pieles).
+      const opts = { rampId: chartId(spec, 'ramp'), ...opts0 };
       const items = withExcluded(legend, spec, theme);
       const extraBottom = Math.max(0, (XS - 1) * 22);
       if (items.length && (legendPos === 'left' || legendPos === 'right')) {
@@ -118,14 +122,19 @@ export function createFrame(spec, theme, defaults = {}) {
         header.push(svg);
       }
       srcLines.forEach((l, i) => parts.push(text(width - padR, height - padB - 2 - (srcLines.length - 1 - i) * srcLH, l, { fill: theme.muted, fontSize: T.source, textAnchor: 'end' })));
-      // Id estable pero distinto entre gráficos sin título del mismo tipo (aria-labelledby).
-      const id = 'pa' + Math.abs(hash((spec.title || '') + type + width + desc)).toString(36);
+      // `ariaLabel`: el nombre que lee un lector de pantalla, sin dibujar un título.
+      const label = spec.ariaLabel === undefined || spec.ariaLabel === null || spec.ariaLabel === '' ? null : String(spec.ariaLabel);
+      // `idPrefix`: una base propia (dos gráficos iguales en una página no se pisan).
+      // Sin él, la huella del dibujo (resolveIds): dos gráficos chicos sin
+      // título y con la misma descripción ya no comparten `-d`.
+      const id = idBase(spec) ?? 'pa' + ID_MARK;
       const fontImport = spec.fontImport ? `@import url('${theme.font?.import || FONT_CSS}');` : '';
+      if (spec.bare) return resolveIds(bareSvg({ spec, theme, width, height, header, body, parts, defs, css: fontImport + css, root }));
       const style = `${fontImport}.pa-m{transition:opacity .15s ease}.pa-focus .pa-m{opacity:.28}.pa-focus .pa-m.pa-on{opacity:1}@media (prefers-reduced-motion:reduce){.pa-m{transition:none}}.pa-chart:focus-visible{outline:2px solid ${theme.categorical[0]};outline-offset:2px}`
         + (type === 'network' ? '.pa-focus .pa-net .pa-m{opacity:.12}.pa-focus .pa-net .pa-m.pa-on{opacity:1}' : '')
         + (/^(choropleth|symbolmap|pointmap)$/.test(type) ? '.pa-zoom path,.pa-zoom circle,.pa-zoom rect{vector-effect:non-scaling-stroke}.pa-zoom-hide{transition:opacity .2s ease}.pa-zoomed .pa-zoom-hide{opacity:0}' : '')
         + css;
-      return el(
+      return resolveIds(el(
         'svg',
         {
           xmlns: 'http://www.w3.org/2000/svg',
@@ -134,7 +143,7 @@ export function createFrame(spec, theme, defaults = {}) {
           height: r2(height),
           role,
           // Sin <title>: el navegador lo muestra como tooltip nativo encima del propio.
-          'aria-label': spec.title || type,
+          'aria-label': label ?? (spec.title || type),
           'aria-describedby': `${id}-d`,
           fontFamily: spec.fontFamily || theme.font?.family || FONT,
           class: 'pa-chart' + (root?.class ? ' ' + root.class : ''),
@@ -155,7 +164,7 @@ export function createFrame(spec, theme, defaults = {}) {
           g({ class: 'pa-body' }, body),
           parts.join(''),
         ]
-      );
+      ));
     },
   };
   return frame;
@@ -177,6 +186,41 @@ export function paddingSides(v) {
   }
   const k = n(v, 0);
   return { top: k, right: k, bottom: k, left: k };
+}
+
+/**
+ * `bare: true`: la marca liviana, para cientos de rieles o sparklines en una
+ * página HTML que ya dice qué son. Sin <style> de interacción (sí el CSS
+ * propio del tipo: vistas de un mapa, fichas de una tabla), sin <title> ni
+ * <desc> y `aria-hidden` (el sentido lo lleva el HTML de alrededor), sin
+ * grupos vacíos, sin fondo (salvo `background: true`), sin data-pa-* (no hay
+ * runtime) y sin `max-width:100%` en línea, que en una tabla automática deja
+ * la columna en cero. `font-family` sólo si hay texto y no es `inherit`.
+ */
+function bareSvg({ spec, theme, width, height, header, body, parts, defs, css, root }) {
+  const h = r2(height);
+  const inner = [
+    defs ? el('defs', {}, defs) : '',
+    spec.background === true ? el('rect', { width, height: h, fill: theme.surface }) : '',
+    header.length ? g({ class: 'pa-header' }, header) : '',
+    body,
+    parts.join(''),
+  ].flat(Infinity).filter(Boolean).join('');
+  const hasText = /<text\b/.test(inner);
+  const family = spec.fontFamily || theme.font?.family || FONT;
+  const { class: cls, ...rest } = root || {};
+  return el('svg', {
+    xmlns: 'http://www.w3.org/2000/svg',
+    viewBox: `0 0 ${width} ${h}`,
+    width,
+    height: h,
+    'aria-hidden': 'true',
+    class: 'pa-chart' + (cls ? ' ' + cls : ''),
+    fontFamily: hasText && family !== 'inherit' ? family : null,
+    style: hasText ? 'font-variant-numeric:lining-nums' : null,
+    'data-pa-tip': theme.tooltip && (theme.tooltip.bg || theme.tooltip.ink) ? `${theme.tooltip.bg || ''},${theme.tooltip.ink || ''}` : null,
+    ...rest,
+  }, (css ? el('style', {}, css) : '') + inner);
 }
 
 /** Posición de la leyenda: `legend: "top" | "bottom" | "left" | "right"` (o { position }). */
@@ -210,7 +254,7 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
   const X = ctx.textScale;
   const rowH = Math.round((opts.vertical ? 22 : 20) * X);
   const vertical = !!opts.vertical;
-  let x = x0, y = y0, rows = 1;
+  let x = x0, y = y0, rows = 1, ramps = 0;
   for (const it of items) {
     // Clave escalonada (escala por clases): un cuadro por clase y los cortes
     // rotulados debajo, entre cuadro y cuadro. Ocupa dos filas.
@@ -242,7 +286,7 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
     if (it.type === 'ramp') {
       if (vertical && x > x0) { x = x0; y += rowH; rows++; }
       const w = Math.min(220, maxW);
-      const gid = 'pa-ramp-' + Math.abs(hash(it.stops.join(''))).toString(36);
+      const gid = (opts.rampId || 'pa-ramp-' + Math.abs(hash(it.stops.join(''))).toString(36)) + (ramps++ ? '-' + ramps : '');
       const stops = it.stops.map((c, i) => el('stop', { offset: `${(i / (it.stops.length - 1)) * 100}%`, stopColor: c }));
       out.push(el('defs', {}, el('linearGradient', { id: gid }, stops)));
       if (it.title) {
@@ -274,6 +318,7 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
     else if (it.shape === 'line') out.push(el('line', { x1: x, x2: x + sw * 1.2, y1: cy, y2: cy, stroke: it.color, strokeWidth: 2.5, strokeLinecap: it.dashed ? 'butt' : 'round', strokeDasharray: it.dashed ? '4 2.5' : null }));
     else if (it.shape === 'square' && it.dashed) out.push(el('rect', { x: x + 0.6, y: cy - sw / 2 + 0.6, width: sw - 1.2, height: sw - 1.2, rx: 2, fill: it.fill || it.color, stroke: it.stroke || it.color, strokeWidth: 1.2, strokeDasharray: '3 2' }));
     else if (it.shape === 'square') out.push(el('rect', { x, y: cy - sw / 2, width: sw, height: sw, rx: 2.5, fill: it.color }));
+    else if (it.shape === 'ring') out.push(el('circle', { cx: x + sw / 2, cy, r: sw / 2 - 1, fill: theme.surface, stroke: it.color, strokeWidth: 1.75 }));
     else if (it.shape === 'none') { /* una nota en la leyenda (p. ej. «1 cuadro = 10»): sin marca */ }
     else out.push(el('circle', { cx: x + sw / 2, cy, r: sw / 2, fill: it.color }));
     out.push(text(x + sw + 6, y + 11 * X, label, { fill: theme.lede, fontSize: size, textDecoration: it.off ? 'line-through' : null }));
@@ -283,8 +328,46 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
   return { svg: g({ class: 'pa-legend' }, out), h: rows * rowH - 6 * X };
 }
 
+/** Un id de SVG/CSS a partir de lo que dé quien llama (letras, dígitos, - y _). */
+/** La base de ids que pide `idPrefix` (ya saneada), o null si no viene. */
+export const idBase = (spec) => (spec && !blank(spec.idPrefix) ? domId(spec.idPrefix) : null);
+export const domId = (v) => { const s = String(v).replace(/[^A-Za-z0-9_-]+/g, '-'); return /^[A-Za-z_]/.test(s) ? s : 'pa-' + s; };
+
 export function hash(s) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
   return h;
+}
+
+// ── Ids internos ────────────────────────────────────────────────────────────
+//
+// Un SVG en línea comparte ids con toda la página: dos gráficos que den el
+// mismo `pa-clip-…` se pisan el recorte (y si el primero está oculto, el
+// segundo pierde el suyo). Cada id se escribe con una marca (ID_MARK) y, ya
+// dibujado el gráfico, resolveIds() la cambia por una huella del SVG entero
+// sin sus colores: dos gráficos que se dibujan distinto (otros datos, series,
+// dominios, ancho, alto) dan ids distintos, y una opción que no cambia el
+// dibujo no cambia el id. Sin colores, porque las pieles y los `var(--x)`
+// dibujan el mismo gráfico con otros y tienen que dar los mismos ids.
+// Con `idPrefix`, cada id es `<idPrefix>-<tipo>` y no hay marca.
+
+/** Lo que resolveIds() reemplaza por la huella (un carácter de uso privado). */
+export const ID_MARK = '\uE000';
+
+/**
+ * Id interno de un gráfico: `<idPrefix>-<kind>` si el spec trae `idPrefix`;
+ * si no, `pa-<kind>-<huella>` (la huella la pone resolveIds()). Dos ids de un
+ * mismo gráfico se distinguen por `kind`.
+ */
+export function chartId(spec, kind) {
+  const base = idBase(spec);
+  if (base) return base + '-' + kind;
+  return 'pa-' + kind + '-' + ID_MARK;
+}
+
+/** Cambia cada ID_MARK de un SVG terminado por la huella de su contenido sin colores. */
+export function resolveIds(svg) {
+  if (typeof svg !== 'string' || svg.indexOf(ID_MARK) < 0) return svg;
+  // Sin colores (ni variables con su respaldo, como los separa skins.js).
+  return svg.split(ID_MARK).join(fnv(svg.replace(COLOR_OR_VAR, '')));
 }

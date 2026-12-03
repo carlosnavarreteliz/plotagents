@@ -14,9 +14,6 @@ npm install plotagents
 import { plot } from 'plotagents';
 
 const svg = plot({
-  title: 'Biobío accounts for 30% of southern sales',
-  subtitle: 'Sales by region, CLP millions, 2025',
-  source: 'illustrative data',
   data: [
     { region: 'Biobío', sales: 1240 },
     { region: 'Araucanía', sales: 880 },
@@ -34,9 +31,9 @@ The [interactive gallery](https://carlosnavarrete.cl/plotagents/examples/), 61 c
 
 ## Why
 
-Agents are good at data and bad at charts: dual axes, 12-slice pies, titles that say nothing. plotagents takes design decisions out of the agent's hands. The rules come from data-visualization teaching for management (Wilke's *Fundamentals of Data Visualization*, the Data Viz Catalogue, the Atlas of Economic Complexity) and are written into the code:
+Agents are good at data and bad at charts: dual axes, 12-slice pies, overlapping labels. plotagents takes drawing decisions out of the agent's hands. The rules come from data-visualization teaching for management (Wilke's *Fundamentals of Data Visualization*, the Data Viz Catalogue, the Atlas of Economic Complexity) and are written into the code:
 
-- **The title states the finding.** `lint` nudges toward it and `describe` writes the alt text.
+- **Only what you ask for.** `data` and the fields are a whole chart; title, subtitle and source are optional, and `describe` writes the alt text either way.
 - **One axis.** There is no dual axis; `index: true` rebases series to 100 and `facet` draws panels on a shared scale.
 - **Labels at the end of every line**, always. When they collide they are spread apart and joined to their point by a thin leader line; a legend appears only when needed.
 - **Every pixel for the data.** The y axis sits inside the plot on its gridline; margins and type scale down on phones; treemaps, sunbursts, horizontal bars, heatmaps and KPI tiles size their own height.
@@ -53,12 +50,12 @@ Agents are good at data and bad at charts: dual axes, 12-slice pies, titles that
 
 | Purpose | `type` (aliases) |
 |---|---|
-| Compare categories | `bar` (`barplot` with confidence intervals), `count` (`countplot`) |
+| Compare categories | `bar` (`barplot` with confidence intervals), `count` (`countplot`), `dumbbell` (two values per row joined by a line) |
 | Change over time | `line` (`lineplot`, `ci` for a confidence band), `area`, `spark` (a sparkline for a table cell), `bump` (rank over time; `slope` for first vs last) |
 | Relationships | `scatter`, `bubble`, `regplot` (`lmplot`), `residplot`, `jointplot`, `corr` (correlation matrix; `clustermap` with a dendrogram), `pairplot` (`splom`), `dendrogram` (a tree you already computed, cut into colored groups) |
 | Profiles | `radar` (`spider`) |
 | Distributions | `hist` (`histplot`), `kde` (`kdeplot`), `ecdf`, `box` (`boxplot`), `violin`, `strip`, `swarm` (`beeswarm`), `point` (`pointplot`), `dotplot` (Wilkinson: one named dot per row) |
-| Part-to-whole | `treemap` (any depth, with % change over time), `sunburst`, `donut`, `pie`, `waffle` (a count as squares) |
+| Part-to-whole | `treemap` (any depth, with % change over time), `sunburst`, `donut`, `pie`, `waffle` (a count as squares), `ribbon` (each row a whole split into many parts) |
 | Maps | `choropleth` (Chile by region, US by state, world by country, or your own GeoJSON / TopoJSON with markers, layers and framing), `symbolmap`, `pointmap` (lat/lon dots over OpenStreetMap or Mapbox tiles) |
 | Projects | `gantt` (`timeline`, `roadmap`): phases that fold and unfold, progress, milestones, dependencies and a today line |
 | Networks and flows | `network`, `chord`, `sankey`, `flowchart` (with swimlanes) |

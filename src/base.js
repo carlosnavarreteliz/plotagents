@@ -8,12 +8,13 @@
 import { themeFor, colorMap, deepMerge, isColor, fontSpec, allowFontHosts, familyNames } from './theme.js';
 import { withContext } from './context.js';
 import { autoLocale, isEn } from './i18n.js';
-import { ensureData, PlotError, fieldKind, fieldsOf, uniq, num, toRows } from './data.js';
+import { ensureData, PlotError, fieldKind, fieldsOf, uniq, num, toRows, blank } from './data.js';
 import { facet } from './facet.js';
+import { resolveIds } from './frame.js';
 import { parseDate } from './format.js';
 import { inferType, TYPES, normalizeType } from './infer.js';
 import { resolveColorScale } from './colorscales.js';
-import { expandSkins, mergeSkins, cssVars, plotWithVars, paletteAlternatives, palettesToSkins } from './skins.js';
+import { expandSkins, mergeSkins, cssVars, plotWithVars, paletteAlternatives, palettesToSkins, collectSkins, skinRules } from './skins.js';
 
 // Los tipos se registran al importarse (src/types/*.js); el núcleo los trae todos.
 export const RENDERERS = {};
@@ -48,7 +49,6 @@ function blankCategories(s) {
   if (!fields.size) return;
   let rows;
   try { rows = ensureData(s); } catch { return; } // el renderer dará el error con su pista
-  const blank = (v) => v === null || v === undefined || v === '';
   const hit = [...fields].filter((f) => rows.some((r) => blank(r[f])) && rows.some((r) => f in r) && fieldKind(rows, f) === 'category');
   if (!hit.length) return;
   const label = isEn(s.locale) ? '(no data)' : '(sin dato)';
@@ -113,8 +113,14 @@ export function plot(spec) {
   if (spec && typeof spec === 'object') {
     // Antes de withDefaults: ahí `colors` sólo deja pasar colores literales.
     const full = { ...DEFAULTS, ...spec };
+    // `bare` con pieles: cada piel se dibuja aparte, con sus variables, para
+    // que un `var(--x)` de la página quede como tal en todas (src/skins.js).
+    if (full.bare && Array.isArray(full.skins) && full.skins.length) {
+      const [specs, whens] = expandSkins(full);
+      return mergeSkins(specs.map(plot), whens, { bare: true, style: !(typeof full.bare === 'object' && full.bare.skinCSS === false) });
+    }
     const vars = cssVars(full);
-    if (vars.size) return plotWithVars(full, vars, plot);
+    if (vars.size) return plotWithVars(full, vars, plot, !!full.bare);
   }
   // Paletas alternativas: se vuelven pieles (una por paleta, bajo [data-palette]).
   const alts = spec && typeof spec === 'object' ? paletteAlternatives({ ...DEFAULTS, ...spec }, familyNames()) : null;
@@ -132,10 +138,44 @@ export function plot(spec) {
   s = applyExclude(s);
   const theme = themeFor(s);
   const textScale = Math.max(0.5, Math.min(4, +(s.textScale ?? s.fontScale ?? s.labelScale ?? 1) || 1));
-  return withContext({ textScale }, () => {
-    if (s.facet || s.col) return facet(s, theme, (p) => RENDERERS[s.type](p, themeFor(p)));
-    return RENDERERS[s.type](s, theme);
+  const out = withContext({ textScale }, () => {
+    // Cada dibujo (y cada panel) resuelve sus ids internos por su contenido.
+    if (s.facet || s.col) return resolveIds(facet(s, theme, (p) => resolveIds(RENDERERS[s.type](p, themeFor(p)))));
+    return resolveIds(RENDERERS[s.type](s, theme));
   });
+  return s.inlineSize === false ? dropInlineSize(out) : out;
+}
+
+/**
+ * `inlineSize: false`: sin `max-width:100%;height:auto` en el style de la raíz,
+ * para que el CSS de la página mande en el tamaño sin !important (el SVG
+ * conserva width, height y viewBox).
+ */
+function dropInlineSize(svg) {
+  return svg.replace(/^(<svg\b[^>]*?)\sstyle="([^"]*)"/, (m, head, st) => {
+    const rest = st.split(';').filter((d) => d.trim() && !/^\s*(max-width|height)\s*:/.test(d)).join(';');
+    return rest ? `${head} style="${rest}"` : head;
+  });
+}
+
+/**
+ * Las reglas de las pieles de unos gráficos `bare`, para escribirlas una vez
+ * en la página (con `bare: { skinCSS: false }` cada SVG no las lleva):
+ *
+ *   const css = skinCSS(specs);   // ".pa-skins{--pa-k:#6e86c8}html.x .pa-skins{--pa-k:#0b3f8c}"
+ *
+ * Dibuja cada spec (en modo `bare`) y junta las variables: cada una va una
+ * vez. Vacío si ningún color literal cambia entre pieles (los `var(--x)` de
+ * la página no necesitan reglas).
+ */
+export function skinCSS(specs) {
+  const list = collectSkins(() => {
+    for (const s of [].concat(specs ?? [])) {
+      if (!s || typeof s !== 'object') continue;
+      plot({ ...s, bare: { ...(s.bare && typeof s.bare === 'object' ? s.bare : {}), skinCSS: false } });
+    }
+  });
+  return skinRules(list);
 }
 
 // ── Configuración global ──────────────────────────────────────────────────

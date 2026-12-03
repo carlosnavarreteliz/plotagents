@@ -7,7 +7,7 @@
 // agrega orden por columna, búsqueda y paso de página.
 import { el, g, text, tip, linkWrap, polyline } from '../svg.js';
 import { measure, truncate, wrap } from '../text.js';
-import { makeFormat, formatDate, parseDate, currencyPrefix } from '../format.js';
+import { makeFormat, formatDate, parseDate, currencyPrefix, signed } from '../format.js';
 import { ensureData, fieldsOf, fieldKind, num, uniq, humanize, PlotError, aggregate } from '../data.js';
 import { createFrame } from '../frame.js';
 import { ctx } from '../context.js';
@@ -555,7 +555,7 @@ export function table(spec, theme) {
     if (opts.total) {
       const tv = totalOf(c);
       if (tv === null) return { out };
-      const ts = c.type === 'delta' ? (tv > 0 ? '+' : tv < 0 ? '−' : '') + c.fmt(Math.abs(tv)) : c.fmt(tv);
+      const ts = c.type === 'delta' ? signed(c.fmt)(tv) : c.fmt(tv);
       // Barras y avances: el total bajo las cifras, no al final de la pista.
       if ((c.type === 'bar' || c.type === 'progress' || c.type === 'range') && c.align === 'right') put(ts, { x: ix + c.valueW, textAnchor: 'end' });
       else put(ts);
@@ -651,11 +651,11 @@ export function table(spec, theme) {
           const own = railExtent(n, vals);
           a = Math.min(...own); b = Math.max(...own);
         }
-        const rail = railMarks({ v: n, vals, a, b, x0: trackX, w: trackW, my, clipped, track: !!vals.domain, theme, dot: muted ? dimC : accent });
+        const rail = railMarks({ v: n, vals, a, b, x0: trackX, w: trackW, my, clipped, track: !!vals.domain, theme, dot: muted ? dimC : accent, halo: c.halo !== false });
         out.push(...rail.out);
         const en = isEn(locale);
         const tipText = railTip({ en, label: c.label, s, fr: fmtOf(c, r), vals, row: r, past: rail.past, scale: clipped ? [a, b] : null,
-          labels: { band: c.bandLabel, median: c.medianLabel, min: c.minLabel, max: c.maxLabel, domain: c.domainLabel } });
+          labels: { band: c.bandLabel, median: c.medianLabel, min: c.minLabel, max: c.maxLabel, domain: c.domainLabel, outside: c.outsideLabel } });
         return { out, tip: tipText };
       }
       case 'sparkline': {

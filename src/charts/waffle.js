@@ -8,18 +8,18 @@
 // reparten por restos mayores, así que siempre suman el total redondeado.
 import { tipper } from '../tooltip.js';
 import { sum } from '../stats.js';
-import { el, g, tip } from '../svg.js';
+import { el, g } from '../svg.js';
 import { makeFormat, formatNumber } from '../format.js';
 import { colorMap } from '../theme.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, PlotError, highlightSet } from '../data.js';
 import { createFrame } from '../frame.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 const NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000];
 
 export function waffle(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const TT = tipper(spec, data, locale);
   const fields = fieldsOf(data);

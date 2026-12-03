@@ -3,6 +3,19 @@
 // Ctrl/⌘ + rueda, pellizco y arrastre, con botones +/−/restablecer.
 // Autocontenida (sin imports) para poder incrustarla en HTML.
 
+
+/**
+ * Suelta los oyentes que un gráfico dejó fuera de su SVG (en su contenedor o
+ * en `document`). Con `renew`, devuelve un AbortController nuevo para los
+ * que se agreguen ahora.
+ */
+export function releaseChart(root, renew = false) {
+  if (!root) return null;
+  if (root.__paAbort) root.__paAbort.abort();
+  root.__paAbort = renew ? new AbortController() : null;
+  return root.__paAbort;
+}
+
 export function attach(root) {
   if (!root || root.__pa) return;
   root.__pa = true;
@@ -158,6 +171,15 @@ export function attach(root) {
       const st = n.getAttribute && n.getAttribute('stroke');
       if (isLit(st) && st.toLowerCase() !== (dark ? '#0b0f2b' : '#fcfbf9')) return skinned(n, 'stroke') || st;
     }
+    // Un punto de mapa (marcador, extremo de línea) lleva el color en su grupo o
+    // en una clase: el que se ve es el calculado.
+    if (node.closest && node.closest('.pa-markers,.pa-link-ends') && typeof getComputedStyle === 'function') {
+      const f = getComputedStyle(node).fill;
+      if (isLit(f)) return f;
+    }
+    // `leanDots`: el color va en el grupo de los puntos.
+    const grp = node.closest && node.closest('.pa-dots');
+    if (grp && isLit(grp.getAttribute('fill'))) return skinned(grp, 'fill') || grp.getAttribute('fill');
     return null;
   };
   const linesHtml = (txt, color) => {
@@ -281,6 +303,10 @@ export function attach(root) {
     for (const n of body.querySelectorAll('[fill],[stroke],[data-color]')) {
       if (n.closest('.pa-legend')) continue;
       if (norm(n.getAttribute('fill')) === c || norm(n.getAttribute('stroke')) === c || norm(n.getAttribute('data-color')) === c) {
+        // Un grupo de marcadores de un color lo lleva en su `fill`: las marcas son sus puntos.
+        if (n.classList && n.classList.contains('pa-markers')) { if (norm(n.getAttribute('fill')) === c) n.querySelectorAll('.pa-m').forEach((x) => out.add(x)); continue; }
+        // `leanDots`: el grupo lleva el color; se iluminan sus puntos.
+        if (n.classList.contains('pa-dots')) { for (const d of n.querySelectorAll('.pa-m')) out.add(d); continue; }
         const m = n.closest('.pa-m') || n;
         out.add(m);
       }
@@ -402,9 +428,13 @@ function mapZoom(root, svg, z, { dark, hide }) {
     box.style.top = (r.top - rr.top + by * s + 4) + 'px';
   };
   place();
-  root.addEventListener('pointerenter', () => { place(); box.style.opacity = '1'; });
-  root.addEventListener('pointerleave', () => { box.style.opacity = st.k > 1.02 ? '1' : '0'; });
-  root.addEventListener('focusin', () => { place(); box.style.opacity = '1'; });
+  // Los oyentes en `root` y en `document` viven más que este SVG (un redibujo
+  // reemplaza el SVG y vuelve a llamar aquí): se sueltan juntos al redibujar,
+  // y en update()/destroy() (releaseChart), para no retener los mapas viejos.
+  const { signal } = releaseChart(root, true);
+  root.addEventListener('pointerenter', () => { place(); box.style.opacity = '1'; }, { signal });
+  root.addEventListener('pointerleave', () => { box.style.opacity = st.k > 1.02 ? '1' : '0'; }, { signal });
+  root.addEventListener('focusin', () => { place(); box.style.opacity = '1'; }, { signal });
   const center = () => [bx + bw / 2, by + bh / 2];
   btnIn.addEventListener('click', () => zoomAt(st.k * 1.6, ...center(), true));
   btnOut.addEventListener('click', () => zoomAt(st.k / 1.6, ...center(), true));
@@ -418,7 +448,7 @@ function mapZoom(root, svg, z, { dark, hide }) {
     if (!(ev.target.closest && ev.target.closest('.pa-zoom'))) return;
     const m = ev.target.closest && ev.target.closest('.pa-m');
     if (!m || !m.getBBox) return;
-    const key = m.getAttribute('data-k') || m.getAttribute('d') || m.getAttribute('cx');
+    const key = m.getAttribute('data-key') || m.getAttribute('d') || m.getAttribute('cx');
     if (st.key === key) { reset(); return; }
     const b = m.getBBox();
     const k = Math.max(1.4, Math.min(MAX, 0.62 * Math.min(bw / Math.max(b.width, 4), bh / Math.max(b.height, 4))));
@@ -428,9 +458,7 @@ function mapZoom(root, svg, z, { dark, hide }) {
   });
   svg.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.pa-zoom')) { ev.preventDefault(); reset(); } });
   const onKey = (e) => { if (e.key === 'Escape' && st.k > 1.02 && root.isConnected) reset(); };
-  if (root.__paKey) document.removeEventListener('keydown', root.__paKey);
-  root.__paKey = onKey;
-  document.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey, { signal });
 
   // Ctrl/⌘ + rueda (o gesto de trackpad, que llega con ctrlKey): zoom en el puntero.
   let hintT = 0;

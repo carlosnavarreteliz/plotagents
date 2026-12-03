@@ -6,17 +6,17 @@
 // (108 × 26) y no tiene tamaño mínimo. Un punto marca el último valor. Con
 // `series`, hasta unas pocas líneas comparten la misma escala.
 import { tipper } from '../tooltip.js';
-import { el, g, tip, r2 } from '../svg.js';
+import { el, g, r2 } from '../svg.js';
 import { makeFormat } from '../format.js';
 import { colorMap } from '../theme.js';
 import { extent } from '../stats.js';
 import { ensureData, requireField, uniq, num, fieldKind, xValue, inferXY, PlotError } from '../data.js';
 import { createFrame } from '../frame.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 export function spark(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const TT = tipper(spec, data, locale);
   const inf = inferXY(spec, data);
@@ -92,8 +92,12 @@ export function spark(spec, theme) {
     const lineTxt = vals.map(([k, v]) => (series ? `${k}: ` : '') + (Number.isFinite(v) ? fmt(v) : '—'));
     const cx = px(xn);
     const x0r = Math.max(0, cx - step / 2), x1r = Math.min(frame.width, cx + step / 2);
-    body.push(g({ class: 'pa-m', 'data-tip': TT({ [x]: xs.get(xn) }, xs.get(xn), ...lineTxt) }, [
-      el('rect', { x: x0r, y: 0, width: Math.max(0.5, x1r - x0r), height: frame.height, fill: 'transparent' }),
+    // Sin tooltip (`tooltip: false`), sin franja: no habría nada que mostrar.
+    const tipText = TT({ [x]: xs.get(xn) }, xs.get(xn), ...lineTxt);
+    if (tipText === undefined || tipText === null || tipText === '') continue;
+    // `bare`: sin la clase del runtime ni los ceros por omisión.
+    body.push(g({ class: spec.bare ? null : 'pa-m', 'data-tip': tipText }, [
+      el('rect', { x: spec.bare && !x0r ? null : x0r, y: spec.bare ? null : 0, width: Math.max(0.5, x1r - x0r), height: frame.height, fill: 'transparent' }),
     ]));
   }
 

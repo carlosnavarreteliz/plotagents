@@ -100,7 +100,7 @@ test('views: one geometry, the first view in the attributes, the others as class
   const root = svg.match(/^<svg[^>]*>/)[0];
   assert.equal(attr(root, 'data-view'), 'a');
   assert.equal(attr(root, 'data-views'), 'a b c');
-  assert.match(attr(root, 'class'), /^pa-chart pa-views pa-v[0-9a-z]+$/);
+  assert.match(attr(root, 'class'), /^pa-chart pa-views pa-v-[0-9a-z]+$/);
   const r = regions(svg);
   assert.equal(r.length, 10); // la geometría una sola vez
   assert.match(attr(r[0], 'class'), /^pa-m pv1-\d+ pv2-\d+$/);
@@ -115,7 +115,7 @@ test('views: one geometry, the first view in the attributes, the others as class
   assert.equal([...svg.matchAll(/<g class="pv\d"><g class="pa-legend pa-map-legend">/g)].length, 3);
   assert.match(svg, /Alpha<\/text>/);
   // El resaltado de una vista va en su grupo.
-  assert.match(svg, /<g class="pa-outlines pv2"><path/);
+  assert.match(svg, /<g class="pa-outlines pv2"[^>]*><path/);
   assert.match(svg, /3 views: Alpha, Beta, c\./);
 });
 
@@ -177,7 +177,7 @@ function fakeDom(svg) {
   const root = node(parse(svg.match(/^<svg[^>]*>/)[0]));
   const marks = regions(svg).map((t) => node(parse(t)));
   root.matches = (sel) => sel === 'svg[data-views]';
-  root.querySelectorAll = (sel) => { const k = sel.match(/\[([\w-]+)\]/)[1]; return marks.filter((m) => m.hasAttribute(k)); };
+  root.querySelectorAll = (sel) => { if (sel === 'style') return []; const k = sel.match(/\[([\w-]+)\]/)[1]; return marks.filter((m) => m.hasAttribute(k)); };
   return { root, marks };
 }
 

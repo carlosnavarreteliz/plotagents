@@ -3,9 +3,9 @@
 // Etiquetas SIEMPRE al final de cada línea: si chocan se separan y una línea
 // guía fina las une con su punto. El eje y va por dentro para ganar ancho.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip, polyline } from '../svg.js';
+import { el, g, text, polyline, barPath } from '../svg.js';
 import { measure, truncate } from '../text.js';
-import { makeFormat, formatDate, parseDate } from '../format.js';
+import { makeFormat, formatDate, parseDate, formatNumber } from '../format.js';
 import { niceDomain, linear, log, logDomain, timeTicks, dateUnit, niceStep, intStep, halfUnit } from '../scale.js';
 import { colorMap, readable, halo } from '../theme.js';
 import { ensureData, inferXY, requireField, melt, uniq, aggregate, num, fieldKind, xValue, humanize, PlotError, highlightSet, push } from '../data.js';
@@ -13,8 +13,8 @@ import { objList, xLabels, calendarSteps, refLinesY, yAxisMargin, yAxisTop, yGri
 import { createFrame } from '../frame.js';
 import { ctx } from '../context.js';
 import { meanCI, mean, sd, extent } from '../stats.js';
-import { hash } from '../frame.js';
-import { dashedMatcher, fromTest, hatcher, dashedDefaultLabel, DASH } from '../dashed.js';
+import { chartId } from '../frame.js';
+import { dashedMatcher, fromTest, hatcher, dashedAttrs, dashedDefaultLabel, DASH } from '../dashed.js';
 import { isEn } from '../i18n.js';
 
 export function prepareLine(spec) {
@@ -108,6 +108,12 @@ export function line(spec, theme, variant = 'line') {
   const multi = m.lines.length > 1;
   const stack = isArea && multi && spec.stack !== false;
   const pct = stack && (spec.stack === 'percent' || spec.normalize);
+  // `connect: false`: cada valor es una marca suelta en su x verdadero, sin
+  // línea entre ellas. Entre dos conteos irregulares (censos) nadie contó: una
+  // línea se leería como interpolación. La marca es un punto o, con
+  // `mark: "column"`, una columna de ancho fijo (`barWidth`) que parte de cero.
+  const loose = !isArea && (spec.connect === false || spec.mark === 'column');
+  const cols = loose && spec.mark === 'column';
   const xsAll = uniq(m.lines.flatMap((l) => l.points.map((p) => p.x))).sort((a, b) => a - b);
   if (!xsAll.length) return createFrame(spec, theme).finish([], { desc: '', type: variant });
   const en = isEn(locale);
@@ -138,7 +144,7 @@ export function line(spec, theme, variant = 'line') {
   }
 
   // Escala log: un valor ≤ 0 no tiene posición; es un hueco, no razón para volver a lineal.
-  if (spec.yScale === 'log' && !stack && m.lines.some((l) => l.points.some((p) => p.y > 0))) {
+  if (spec.yScale === 'log' && !stack && !cols && m.lines.some((l) => l.points.some((p) => p.y > 0))) {
     for (const l of m.lines) for (const p of l.points) {
       if (!(p.y > 0)) p.y = NaN;
       if (!(p.lo > 0)) p.lo = NaN;
@@ -159,8 +165,9 @@ export function line(spec, theme, variant = 'line') {
   let [ymin, ymax] = extent(allY);
   const refs = objList(spec.refLines);
   for (const r of refs) if (r.y !== undefined) { ymin = Math.min(ymin, r.y); ymax = Math.max(ymax, r.y); }
-  const yLog = spec.yScale === 'log' && ymin > 0;
-  const zero = !yLog && (spec.zero ?? (isArea || (ymin >= 0 && ymin <= ymax * 0.45) || (ymax <= 0 && ymax >= ymin * 0.45)));
+  // Una columna mide desde cero: sin escala log ni piso recortado.
+  const yLog = spec.yScale === 'log' && ymin > 0 && !cols;
+  const zero = !yLog && (cols || (spec.zero ?? (isArea || (ymin >= 0 && ymin <= ymax * 0.45) || (ymax <= 0 && ymax >= ymin * 0.45))));
   if (zero) { ymin = Math.min(0, ymin); ymax = Math.max(0, ymax); }
   if (spec.yDomain) [ymin, ymax] = spec.yDomain;
 
@@ -178,7 +185,9 @@ export function line(spec, theme, variant = 'line') {
 
   // Etiquetas al final: siempre, salvo `labels: false`. Si hay demasiadas para
   // el alto disponible, se rotulan las de mayor valor final y la leyenda cubre el resto.
-  const labelMode = spec.labels ?? 'auto';
+  // Marcas sueltas: sin rótulo al final (la última no es «el final de una línea»);
+  // con series, la leyenda las nombra.
+  const labelMode = spec.labels ?? (loose ? false : 'auto');
   const lastOf = (l) => [...l.points].reverse().find((p) => Number.isFinite(p.y));
   const labelSize = theme.type?.label ?? 12;
   const endText = (l) => {
@@ -199,7 +208,10 @@ export function line(spec, theme, variant = 'line') {
   let labeled = want ? [...labelable].sort((a, b) => lastOf(b).y - lastOf(a).y).slice(0, maxLabels) : [];
   const allLabeled = labeled.length === labelable.length;
   const needLegend = multi && (!want || !allLabeled || spec.legend === true || (spec.legend && typeof spec.legend !== 'boolean')) && spec.legend !== false;
-  const legend = needLegend ? m.seriesKeys.map((s) => ({ label: s, color: colorOf(s), shape: isArea ? 'square' : 'line', dashed: dashedSeries(s) })) : [];
+  const gidD = chartId(spec, 'dash');
+  const H = hatcher(theme, gidD);
+  const keyOf = (s) => (cols ? { shape: 'square', ...(dashedSeries(s) ? { fill: H.fill(colorOf(s)), stroke: H.stroke(colorOf(s)) } : {}) } : loose ? { shape: dashedSeries(s) ? 'ring' : 'circle' } : { shape: isArea ? 'square' : 'line' });
+  const legend = needLegend ? m.seriesKeys.map((s) => ({ label: s, color: colorOf(s), ...keyOf(s), dashed: dashedSeries(s) })) : [];
   // Lo que significa la banda explícita, en la leyenda: un intervalo dibujado se rotula.
   if (m.errorbar === 'band' && spec.band.label && spec.legend !== false) legend.push({ label: String(spec.band.label), key: 'band', color: colorOf(m.seriesKeys[0]), shape: 'square', opacity: 0.3 });
   const area = frame.layout(legend);
@@ -232,14 +244,6 @@ export function line(spec, theme, variant = 'line') {
   let leftM = yAxisMargin(yTicksArr, tickF, theme, inside);
   let yTop = area.y + yAxisTop(theme, inside) + (spec.yLabel ? 16 : 0);
   let padB = 24 * ctx.textScale + (spec.xLabel ? 16 * ctx.textScale : 0);
-  // Facet con `sharey: "span"`: lo reservado alrededor del trazado se iguala al
-  // del panel que más pide, para que todos tengan los mismos píxeles por unidad.
-  if (spec._domains) { spec._domains.pad = [yTop - area.y, padB]; spec._domains.padX = [leftM, endW]; }
-  if (spec._pad) { yTop = Math.max(yTop, area.y + spec._pad[0]); padB = Math.max(padB, spec._pad[1]); }
-  if (spec._padX) { leftM = Math.max(leftM, spec._padX[0]); endW = Math.max(endW, spec._padX[1]); }
-  const inner = { x: area.x + leftM, y: yTop, w: Math.max(80, area.w - leftM - endW), h: spec._pad ? area.y + area.h - yTop - padB : area.y + area.h - yTop - 24 * ctx.textScale - (spec.xLabel ? 16 * ctx.textScale : 0) };
-  const yS = (yLog ? log : linear)(nd.min, nd.max, inner.y + inner.h, inner.y);
-
   // Escala x
   let x0 = xsAll[0], x1 = xsAll[xsAll.length - 1];
   if (spec.xDomain) [x0, x1] = spec.xDomain.map((v) => (typeof v === 'number' ? v : m.kind === 'date' ? parseDate(v) : num(v)));
@@ -247,8 +251,81 @@ export function line(spec, theme, variant = 'line') {
   const du = m.kind === 'date' ? dateUnit(xsAll) : null;
   const singleX = x0 === x1;
   if (singleX) { const hw = m.kind === 'date' ? halfUnit(du) : 0.5; x0 -= hw; x1 += hw; }
-  if (spec._domains) { spec._domains.y = [nd.min, nd.max]; spec._domains.x = [x0, x1]; }
   const xLog = spec.xScale === 'log' && x0 > 0;
+
+  // Marcas sueltas: las columnas tienen un ancho fijo (`barWidth`, achicado sólo
+  // si dos vecinas se tocarían) y las series de un mismo x van lado a lado
+  // alrededor de él. El trazado se encoge lo justo para que la primera y la
+  // última no se salgan.
+  const CG = 1.5;
+  const innerW0 = Math.max(80, area.w - leftM - endW);
+  const groupAt = new Map();
+  if (loose) for (const l of m.lines) for (const p of l.points) if (Number.isFinite(p.y)) push(groupAt, p.x, l.key);
+  const dotR = loose && !cols ? (+spec.dotRadius > 0 ? +spec.dotRadius : (M.pointRadius ?? 4) + 0.5) : 0;
+  let barW = 0, half = 0;
+  if (cols) {
+    const maxG = Math.max(1, ...[...groupAt.values()].map((a) => a.length));
+    let minDx = Infinity;
+    for (let i = 1; i < xsAll.length; i++) minDx = Math.min(minDx, xsAll[i] - xsAll[i - 1]);
+    const gapPx = Number.isFinite(minDx) && x1 > x0 ? (minDx * innerW0) / (x1 - x0) : innerW0 * 0.3;
+    const want = +spec.barWidth > 0 ? +spec.barWidth : innerW0 < 420 ? 14 : 18;
+    barW = Math.max(2, Math.min(want, (gapPx * 0.8 - (maxG - 1) * CG) / maxG));
+    half = (maxG * barW + (maxG - 1) * CG) / 2;
+  } else if (loose) half = dotR + 1;
+  const inset = loose ? Math.ceil(half + 1) : 0;
+  const halfAt = (xv) => { const n = groupAt.get(xv)?.length || 1; return cols ? (n * barW + (n - 1) * CG) / 2 : dotR; };
+
+  // `spans`: un rótulo por tramo entre dos marcas seguidas (el promedio del
+  // tramo, no un valor en algún año), bajo el eje: un corchete de marca a
+  // marca y su texto, en filas si no caben lado a lado.
+  const spanList = stack ? [] : spansOf(spec, m, focus, dashedSeries, locale);
+  const spanSize = (theme.type?.axis ?? 12) - 0.5;
+  const spanLH = spanSize * ctx.textScale + 2;
+  const spanEdge = (xv) => (loose ? halfAt(xv) + 2 : 3);
+  const layoutSpans = (xs, maxRows = Infinity) => {
+    const ends = [];
+    return spanList.map((sp) => {
+      const a = xs(sp.from) + spanEdge(sp.from), b = Math.max(a + 1, xs(sp.to) - spanEdge(sp.to));
+      let lines = String(sp.label).split('\n');
+      if (lines.length === 1 && measure(lines[0], spanSize) > b - a && lines[0].includes(' ')) {
+        const t = lines[0], mid = t.length / 2;
+        let cut = -1;
+        for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+        lines = [t.slice(0, cut), t.slice(cut + 1)];
+      }
+      const w = Math.max(...lines.map((t) => measure(t, spanSize)));
+      const lx = Math.max(area.x, Math.min((a + b) / 2 - w / 2, area.x + area.w - w));
+      // La primera fila libre (en un teléfono, con dos filas, se alternan);
+      // si ninguna lo está, el texto no se escribe: quedan el corchete y su tooltip.
+      let row = ends.findIndex((e) => lx >= e + 8);
+      if (row < 0 && ends.length < maxRows) row = ends.length;
+      if (row < 0) return { ...sp, a, b, lines, w, lx, row: -1 };
+      ends[row] = Math.max(ends[row] ?? -Infinity, lx + w);
+      return { ...sp, a, b, lines, w, lx, row };
+    });
+  };
+  let spanRows = 0, spanRowH = 0, stripH = 0;
+  const spanCap = area.w < 420 ? 2 : 3;
+  if (spanList.length) {
+    const approx = (xLog ? log : linear)(x0, x1, area.x + leftM + inset, area.x + leftM + innerW0 - inset);
+    const est = layoutSpans(approx, spanCap);
+    spanRows = Math.max(1, ...est.map((e) => e.row + 1));
+    spanRowH = Math.max(...est.map((e) => e.lines.length)) * spanLH + 3;
+    stripH = 12 + spanRows * spanRowH;
+    // Sin alto fijo, el SVG crece lo que pide la franja: el trazado no se achica.
+    if (spec.height === undefined) { frame.setHeight(frame.height + stripH); area.h += stripH; }
+    padB += stripH;
+  }
+
+  // Facet con `sharey: "span"`: lo reservado alrededor del trazado se iguala al
+  // del panel que más pide, para que todos tengan los mismos píxeles por unidad.
+  if (spec._domains) { spec._domains.pad = [yTop - area.y, padB]; spec._domains.padX = [leftM, endW]; }
+  if (spec._pad) { yTop = Math.max(yTop, area.y + spec._pad[0]); padB = Math.max(padB, spec._pad[1]); }
+  if (spec._padX) { leftM = Math.max(leftM, spec._padX[0]); endW = Math.max(endW, spec._padX[1]); }
+  const inner = { x: area.x + leftM, y: yTop, w: Math.max(80, area.w - leftM - endW), h: spec._pad ? area.y + area.h - yTop - padB : area.y + area.h - yTop - 24 * ctx.textScale - (spec.xLabel ? 16 * ctx.textScale : 0) - stripH };
+  const yS = (yLog ? log : linear)(nd.min, nd.max, inner.y + inner.h, inner.y);
+  if (spec._domains) { spec._domains.y = [nd.min, nd.max]; spec._domains.x = [x0, x1]; }
+
   // Con el eje y por dentro, si el primer punto choca con una etiqueta de marca,
   // el trazado arranca pasado la etiqueta más ancha.
   // Puntos: `points` sí/no para todas, o sólo para algunas series (una lista
@@ -269,19 +346,23 @@ export function line(spec, theme, variant = 'line') {
     const boxes = yTicksArr.map((t) => { const base = Math.round(yS(t)) + 0.5 - k; return { w: measure(tickF(t), axisSize), y0: base - axisSize * 0.75 * ctx.textScale, y1: base + 1 }; });
     const xS0 = (xLog ? log : linear)(x0, x1, inner.x, inner.x + inner.w);
     for (const l of m.lines) {
-      const r = dotsOf(l.key) ? (M.pointRadius ?? 4) : widthOf(l.key, M.lineWidth ?? 2.25) / 2 + 0.5;
+      const r = loose ? half : dotsOf(l.key) ? (M.pointRadius ?? 4) : widthOf(l.key, M.lineWidth ?? 2.25) / 2 + 0.5;
       const p = l.points.find((q) => Number.isFinite(q.y));
       if (!p) continue;
-      const px = xS0(p.x), py = yS(p.y);
-      if (boxes.some((b) => px - r < inner.x + b.w + 1 && py + r > b.y0 && py - r < b.y1)) xPad = Math.max(xPad, Math.min(Math.max(...boxes.map((b) => b.w)) + 8, inner.w * 0.25));
+      const px = xS0(p.x) + inset, py = yS(p.y);
+      // Una columna ocupa de su tope a la base: choca con cualquier etiqueta en ese alto.
+      const [t0, t1] = cols ? [Math.min(py, yS(0)), Math.max(py, yS(0))] : [py - r, py + r];
+      if (boxes.some((b) => px - r < inner.x + b.w + 1 && t1 > b.y0 && t0 < b.y1)) xPad = Math.max(xPad, Math.min(Math.max(...boxes.map((b) => b.w)) + 8, inner.w * 0.25));
     }
   }
   if (spec._xPad > xPad) xPad = Math.min(spec._xPad, inner.w * 0.25);
   if (spec._domains) spec._domains.xPad = xPad;
-  const xS = (xLog ? log : linear)(x0, x1, inner.x + xPad, inner.x + inner.w);
+  const xS = (xLog ? log : linear)(x0, x1, inner.x + xPad + inset, inner.x + inner.w - inset);
   // Formateadores creados una vez (no por punto).
   const xNumFmt = m.kind === 'number' ? makeFormat(spec.xFormat, locale, xsAll) : null;
   const xFmt = (xv) => {
+    // `xFormat: "year"` en fechas: sólo el año (censos con fecha exacta, rotulados por su año).
+    if (m.kind === 'date' && (spec.xFormat === 'year' || spec.xFormat?.type === 'year')) return String(new Date(xv).getUTCFullYear());
     if (m.kind === 'date') return formatDate(xv, du, locale);
     if (m.kind === 'category') return m.cats[xv];
     if (m.kind === 'year') return String(xv);
@@ -308,6 +389,9 @@ export function line(spec, theme, variant = 'line') {
     const tf = m.kind === 'year' ? (v) => String(v) : makeFormat(spec.xFormat ?? (ints && xMaxAbs < 1e4 ? 'integer' : undefined), locale, xsAll).tick(st);
     xItems = xS.ticks(st).map((t) => ({ pos: xS(t), label: tf(t) }));
   }
+  // `xTicks: "data"`: una marca en cada x con dato (los años de los censos), no
+  // pasos redondos; xLabels ralea igual si chocan.
+  if (spec.xTicks === 'data' && !singleX && m.kind !== 'category') xItems = xsAll.filter((xv) => xv >= x0 && xv <= x1).map((xv) => ({ pos: xS(xv), label: xFmt(xv) }));
 
   const body = [];
   const yTicks = yS.ticks(nd.step);
@@ -315,6 +399,18 @@ export function line(spec, theme, variant = 'line') {
   if (spec.yLabel) body.push(text(area.x, area.y + 10, spec.yLabel, { fill: theme.lede, fontSize: theme.type?.axis ?? 12, fontWeight: 500 }));
   body.push(xLabels(xItems, inner, theme, { y: inner.y + inner.h + 18, size: theme.type?.axis, steps: xSteps }));
   if (spec.xLabel) body.push(text(inner.x + inner.w, inner.y + inner.h + 36, spec.xLabel, { fill: theme.lede, fontSize: theme.type?.axis ?? 12, fontWeight: 500, textAnchor: 'end' }));
+  if (spanList.length) {
+    // Corchetes de marca a marca bajo el eje, y el texto de cada tramo debajo.
+    const sy = inner.y + inner.h + 24 * ctx.textScale + (spec.xLabel ? 16 * ctx.textScale : 0) + 4;
+    for (const sp of layoutSpans(xS, spanRows)) {
+      const top = sy + 7 + sp.row * spanRowH;
+      const parts = [el('path', { d: `M${sp.a.toFixed(1)},${sy}V${sy + 4}H${sp.b.toFixed(1)}V${sy}`, fill: 'none', stroke: theme.muted, strokeWidth: 1 })];
+      if (sp.row < 0) { body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts)); continue; }
+      if (sp.row) { const lxm = Math.max(sp.lx + 2, Math.min((sp.a + sp.b) / 2, sp.lx + sp.w - 2)); parts.push(el('line', { x1: +lxm.toFixed(1), x2: +lxm.toFixed(1), y1: sy + 4, y2: top - 1, stroke: theme.muted, strokeWidth: 0.75, opacity: 0.7 })); }
+      sp.lines.forEach((t, i) => parts.push(text(+sp.lx.toFixed(1), +(top + spanSize * 0.8 * ctx.textScale + i * spanLH).toFixed(1), t, { fill: theme.lede, fontSize: spanSize })));
+      body.push(g({ class: 'pa-span', 'data-tip': `${xFmt(sp.from)}–${xFmt(sp.to)}\n${sp.lines.join(' ')}` }, parts));
+    }
+  }
 
   // Anotaciones verticales (eventos). Los rótulos que chocarían bajan a la
   // fila siguiente (14 px) y no tapan la etiqueta de la marca superior.
@@ -339,10 +435,22 @@ export function line(spec, theme, variant = 'line') {
     body.unshift(g({ class: 'pa-xband' }, parts));
   }
   for (const a of objList(spec.annotations)) {
-    const xv = m.kind === 'category' ? m.cats.indexOf(String(a.x)) : xValue(a.x, m.kind);
-    if (!Number.isFinite(xv) || xv < x0 || xv > x1) continue;
+    const av = (q) => (m.kind === 'category' ? m.cats.indexOf(String(q)) : xValue(q, m.kind));
+    let xv = av(a.x);
+    // `to`: un tramo (una guerra entre dos censos), sombreado y con su rótulo al
+    // comienzo, sin truncar; sin `to`, una línea en ese x.
+    const ranged = a.to !== undefined && a.to !== null;
+    if (ranged) {
+      let xe = av(a.to);
+      if (!Number.isFinite(xv) || !Number.isFinite(xe)) continue;
+      if (xe < xv) [xv, xe] = [xe, xv];
+      xv = Math.max(xv, x0); xe = Math.min(xe, x1);
+      if (xe < xv) continue;
+      const pa = xS(xv), pb = Math.max(xS(xe), pa + 2);
+      body.unshift(el('rect', { class: 'pa-xband', x: +pa.toFixed(2), y: inner.y, width: +(pb - pa).toFixed(2), height: inner.h, fill: a.color || theme.tint, opacity: a.color ? 0.18 : 0.7 }));
+    } else if (!Number.isFinite(xv) || xv < x0 || xv > x1) continue;
     const px = Math.round(xS(xv)) + 0.5;
-    body.push(el('line', { x1: px, x2: px, y1: inner.y, y2: inner.y + inner.h, stroke: theme.muted, strokeWidth: 1, opacity: 0.8 }));
+    if (!ranged) body.push(el('line', { x1: px, x2: px, y1: inner.y, y2: inner.y + inner.h, stroke: theme.muted, strokeWidth: 1, opacity: 0.8 }));
     if (a.label) {
       const w = measure(a.label, 11.5, 500);
       const right = px + 5 + w > inner.x + inner.w;
@@ -372,9 +480,7 @@ export function line(spec, theme, variant = 'line') {
     }
   }
   // Con xDomain/yDomain los datos fuera del rango no se salen del área de trazado.
-  const clipD = spec.xDomain || spec.yDomain ? 'pa-clip-' + Math.abs(hash(String(spec.title) + m.y + inner.w + inner.h)).toString(36) : null;
-  const gidD = 'pa-dash-' + Math.abs(hash(String(spec.title) + m.y + inner.w + theme.mode)).toString(36);
-  const H = hatcher(theme, gidD);
+  const clipD = spec.xDomain || spec.yDomain ? chartId(spec, 'clip') : null;
   // Recortes para pintar áreas: firme a la izquierda de cutX, rayado a la derecha.
   const clipL = `${gidD}-l`, clipR = `${gidD}-r`;
 
@@ -386,9 +492,9 @@ export function line(spec, theme, variant = 'line') {
   const drawOrder = stack ? [...m.lines].reverse() : ordered;
   const lw = M.lineWidth ?? 2.25;
   const maxPts = Math.max(64, Math.round(2 * inner.w));
-  const gid = 'pa-grad-' + Math.abs(hash(String(spec.title) + m.y + inner.w)).toString(36);
+  const gid = chartId(spec, 'grad');
   let defs = '';
-  const washSingle = !multi && !isArea && spec.fill !== false && !m.errorbar && zero;
+  const washSingle = !multi && !isArea && !loose && spec.fill !== false && !m.errorbar && zero;
   for (const l of drawOrder) {
     const c = colorOf(l.key);
     // Más de 2 puntos por píxel: LTTB (mantiene la forma, picos incluidos).
@@ -430,7 +536,7 @@ export function line(spec, theme, variant = 'line') {
     const sw = focus(l.key) ? (hl ? widthOf(l.key, lw) + 0.75 : widthOf(l.key, lw)) : 1.5;
     const lineAttrs = { fill: 'none', stroke: c, strokeWidth: sw, strokeLinejoin: 'round', strokeLinecap: 'round' };
     const dashAttrs = { ...lineAttrs, strokeDasharray: DASH.line };
-    if (!stack) for (const sgm of segs) {
+    if (!stack && !loose) for (const sgm of segs) {
       if (dashedSeries(l.key)) { parts.push(el('path', { d: curve(sgm.map(([a, b]) => [a, b])), ...dashAttrs })); continue; }
       // Tramo firme sólido y tramo proyectado discontinuo, unidos en el último dato firme.
       const k = fromT ? sgm.findIndex(([, , p]) => fromT(p.x)) : -1;
@@ -445,12 +551,25 @@ export function line(spec, theme, variant = 'line') {
     // Puntos proyectados huecos: se ven como "todavía no medidos".
     const hollow = (p) => dashedSeries(l.key) || (fromT && fromT(p.x));
     const dot = ([a, b, p], r) => el('circle', { cx: a, cy: b, r, ...(hollow(p) ? { fill: theme.surface, stroke: c, strokeWidth: 1.75 } : { fill: c, stroke: theme.surface, strokeWidth: M.ring ?? 2 }) });
-    if (focus(l.key) && !stack) {
+    if (cols) for (const [a, , p] of pts) {
+      // Columna desde cero, de ancho fijo; las series del mismo x, lado a lado.
+      const grp = groupAt.get(p.x) || [l.key];
+      const cx = a + (grp.indexOf(l.key) - (grp.length - 1) / 2) * (barW + CG);
+      const y0 = yS(0), y1 = yS(p.y);
+      const attrs = hollow(p) ? dashedAttrs(H, c) : { fill: c };
+      parts.push(el('path', { d: barPath(cx - barW / 2, Math.min(y0, y1), barW, Math.abs(y0 - y1), p.y < 0 ? 'down' : 'up', Math.min(M.barRadius ?? 4, barW / 4)), ...attrs }));
+    } else if (loose) for (const q of pts) {
+      // Hueco y sin relleno, un poco mayor: rodea a la marca firme del mismo x
+      // (preliminar y definitiva) en vez de taparla.
+      if (hollow(q[2])) parts.push(el('circle', { cx: q[0], cy: q[1], r: dotR + 1.5, fill: 'none', stroke: c, strokeWidth: 1.75, 'data-dashed': '1' }));
+      else parts.push(dot(q, dotR));
+    }
+    else if (focus(l.key) && !stack) {
       if (dotsOf(l.key)) for (const q of pts) parts.push(dot(q, (M.pointRadius ?? 4) - 0.5));
       // Punto aislado entre vacíos: sin marcador sería un trazo de largo cero (invisible).
       else for (const sg of segs) if (sg.length === 1 && sg[0] !== pts[pts.length - 1]) parts.push(dot(sg[0], (M.pointRadius ?? 4) - 0.5));
     }
-    if (focus(l.key) && !stack) parts.push(dot(pts[pts.length - 1], (M.pointRadius ?? 4) + 0.5));
+    if (focus(l.key) && !stack && !loose) parts.push(dot(pts[pts.length - 1], (M.pointRadius ?? 4) + 0.5));
     body.push(g({ class: 'pa-m', 'data-series': l.key, ...(clipD ? { 'clip-path': `url(#${clipD})` } : {}), ...(dashedSeries(l.key) ? { 'data-dashed': '1' } : {}) }, parts));
   }
 
@@ -526,7 +645,7 @@ export function line(spec, theme, variant = 'line') {
     body.push(el('rect', { class: 'pa-cross', x: inner.x - 4, y: inner.y, width: inner.w + 8, height: inner.h, fill: 'transparent', 'data-cross': JSON.stringify(cross), 'data-y0': inner.y, 'data-y1': inner.y + inner.h }));
   }
 
-  const desc = describeLine(m, fmt, xFmt, locale);
+  const desc = describeLine(m, fmt, xFmt, locale, cols ? 'column' : loose ? 'dot' : 'line');
   if (clipD) defs += el('clipPath', { id: clipD }, el('rect', { x: inner.x - 6, y: inner.y - 6, width: inner.w + 12, height: inner.h + 12 }));
   if (cutX !== null) defs += el('clipPath', { id: clipL }, el('rect', { x: 0, y: 0, width: cutX, height: frame.height })) + el('clipPath', { id: clipR }, el('rect', { x: cutX, y: 0, width: frame.width, height: frame.height }));
   return frame.finish(body, { desc, type: isArea ? 'area' : 'line', defs: defs + H.defs() });
@@ -613,7 +732,46 @@ function monotonePath(pts) {
   return d;
 }
 
-export function describeLine(m, fmt, xFmt, locale = 'es') {
+/**
+ * `spans`: los tramos entre marcas seguidas. Una lista [{ from, to, label }]
+ * va tal cual; `true` / "rate" escribe el cambio promedio por unidad de x (por
+ * año en años y fechas), "change" la diferencia entera, sobre la primera serie
+ * firme (no punteada) en foco.
+ */
+function spansOf(spec, m, focus, dashedSeries, locale) {
+  const sp = spec.spans;
+  if (!sp) return [];
+  const xv = (q) => (typeof q === 'number' && m.kind === 'date' ? q : m.kind === 'category' ? m.cats.indexOf(String(q)) : xValue(q, m.kind));
+  if (Array.isArray(sp)) return sp.map((s) => {
+    let a = xv(s.from), b = xv(s.to);
+    if (b < a) [a, b] = [b, a];
+    return { from: a, to: b, label: s.label ?? '' };
+  }).filter((s) => Number.isFinite(s.from) && Number.isFinite(s.to) && s.to > s.from && s.label !== '');
+  const base = m.lines.find((l) => focus(l.key) && !dashedSeries(l.key)) || m.lines[0];
+  const pts = base.points.filter((p) => Number.isFinite(p.y));
+  const change = sp === 'change';
+  const growth = sp === 'growth';
+  const en = isEn(locale);
+  const perYear = m.kind === 'year' || m.kind === 'date';
+  const vals = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const dx = m.kind === 'date' ? (b.x - a.x) / 31557600000 : b.x - a.x;
+    // Crecimiento: la tasa media anual compuesta, (b / a)^(1 / años) − 1; sin
+    // sentido si un extremo no es positivo (ese tramo queda sin rótulo).
+    vals.push(change ? b.y - a.y : growth ? (a.y > 0 && b.y > 0 && dx > 0 ? Math.pow(b.y / a.y, 1 / dx) - 1 : NaN) : (b.y - a.y) / dx);
+  }
+  if (growth) {
+    const unitG = perYear ? (en ? ' a year' : ' al año') : '';
+    return vals.map((v, i) => ({ from: pts[i].x, to: pts[i + 1].x, label: Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + formatNumber(Math.abs(v) * 100, 1, locale) + (en ? '%' : '\u00a0%') + unitG : '' })).filter((s) => s.label);
+  }
+  const big = vals.some((v) => Math.abs(v) >= 100);
+  const f = makeFormat(spec.format ?? (big ? 'integer' : 'number'), locale, vals);
+  const unit = change || !perYear ? '' : en ? ' a year' : ' al año';
+  return vals.map((v, i) => ({ from: pts[i].x, to: pts[i + 1].x, label: (v > 0 ? '+' : '') + f(v) + unit }));
+}
+
+export function describeLine(m, fmt, xFmt, locale = 'es', mark = 'line') {
   const en = isEn(locale);
   const parts = m.lines.slice(0, 6).map((l) => {
     const pts = l.points.filter((p) => Number.isFinite(p.v ?? p.y));
@@ -627,5 +785,8 @@ export function describeLine(m, fmt, xFmt, locale = 'es') {
       ? `${l.key}: from ${fmt(va)} (${xFmt(a.x)}) to ${fmt(vb)} (${xFmt(b.x)})${chs}, peak ${fmt(max.v ?? max.y)} in ${xFmt(max.x)}.`
       : `${l.key}: de ${fmt(va)} (${xFmt(a.x)}) a ${fmt(vb)} (${xFmt(b.x)})${chs}, máximo ${fmt(max.v ?? max.y)} en ${xFmt(max.x)}.`;
   });
-  return (en ? 'Line chart. ' : 'Gráfico de líneas. ') + parts.filter(Boolean).join(' ');
+  const head = mark === 'column' ? (en ? 'Columns at their dates, not connected. ' : 'Columnas en sus fechas, sin unir. ')
+    : mark === 'dot' ? (en ? 'Dots at their dates, not connected. ' : 'Puntos en sus fechas, sin unir. ')
+    : en ? 'Line chart. ' : 'Gráfico de líneas. ';
+  return head + parts.filter(Boolean).join(' ');
 }

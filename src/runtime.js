@@ -1,7 +1,7 @@
 // Navegador: render() con ancho adaptable, tooltips, slider temporal
 // (periodo con "play" o rango con vista general) y navegación por niveles
 // en treemap/sunburst. Todo se vuelve a dibujar con plot(): sin estado oculto.
-import { attach } from './interact.js';
+import { attach, releaseChart } from './interact.js';
 import { themeFor, FONT_CSS } from './theme.js';
 import { ensureData, fieldKind, uniq, num, PlotError } from './data.js';
 import { parseDate, formatDate } from './format.js';
@@ -191,13 +191,13 @@ export function render(target, spec, opts = {}) {
   // de cada región transita al nuevo en vez de saltar.
   const regionFills = () => {
     const m = new Map();
-    for (const n of chart.querySelectorAll('.pa-regions [data-k]')) { const f = n.getAttribute('fill'); if (/^#/.test(f || '')) m.set(n.getAttribute('data-k'), f); }
+    for (const n of chart.querySelectorAll('.pa-regions [data-key]')) { const f = n.getAttribute('fill'); if (/^#/.test(f || '')) m.set(n.getAttribute('data-key'), f); }
     return m;
   };
   const tweenFills = (before) => {
     if (reduced || !before.size || typeof Element === 'undefined' || !Element.prototype.animate) return;
-    for (const n of chart.querySelectorAll('.pa-regions [data-k]')) {
-      const old = before.get(n.getAttribute('data-k')), now = n.getAttribute('fill');
+    for (const n of chart.querySelectorAll('.pa-regions [data-key]')) {
+      const old = before.get(n.getAttribute('data-key')), now = n.getAttribute('fill');
       if (old && /^#/.test(now || '') && old.toLowerCase() !== now.toLowerCase()) n.animate([{ fill: old }, { fill: now }], { duration: 420, easing: 'ease-out' });
     }
   };
@@ -396,7 +396,8 @@ export function render(target, spec, opts = {}) {
       if (timer) return stop();
       if (i >= vals.length - 1) set(0);
       setIcon(play, 'pause');
-      timer = setInterval(() => { if (i >= vals.length - 1) return stop(); set(i + 1); }, state.playInterval ?? 1200);
+      // Un contenedor sacado de la página sin destroy(): el reloj no sigue redibujando un gráfico suelto.
+      timer = setInterval(() => { if (!host.isConnected) return teardown(); if (i >= vals.length - 1) return stop(); set(i + 1); }, state.playInterval ?? 1200);
     });
     function stop() { clearInterval(timer); timer = null; if (play) setIcon(play, 'play'); }
     setUI(i);
@@ -458,11 +459,21 @@ export function render(target, spec, opts = {}) {
     ro = new ResizeObserver(() => { if (Math.abs(host.clientWidth - last) > 8) { last = host.clientWidth; schedule(); } });
     ro.observe(host);
   }
+  // Todo lo que vive fuera del SVG: relojes, un redibujo pendiente, el
+  // observador de tamaño y los oyentes en el contenedor y en `document`.
+  function teardown() {
+    clearInterval(timer); timer = null;
+    clearTimeout(searchTimer);
+    cancelAnimationFrame(raf);
+    ro && ro.disconnect();
+    host.removeEventListener('keydown', onEsc);
+    releaseChart(chart);
+  }
   return {
     get svg() { return chart.querySelector('svg'); },
     get spec() { return state; },
-    update(next) { clearInterval(timer); clearTimeout(searchTimer); ro && ro.disconnect(); host.removeEventListener('keydown', onEsc); return render(host, next, opts); },
-    destroy() { clearInterval(timer); clearTimeout(searchTimer); ro && ro.disconnect(); host.removeEventListener('keydown', onEsc); host.innerHTML = ''; },
+    update(next) { teardown(); return render(host, next, opts); },
+    destroy() { teardown(); host.innerHTML = ''; },
   };
 }
 

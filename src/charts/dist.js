@@ -6,9 +6,9 @@ import { measure } from '../text.js';
 import { makeFormat, formatNumber } from '../format.js';
 import { niceDomain, niceStep, linear, log, logDomain, intStep } from '../scale.js';
 import { colorMap, halo } from '../theme.js';
-import { ensureData, requireField, num, fieldsOf, fieldKind, uniq, humanize, PlotError, highlightSet } from '../data.js';
+import { ensureData, requireField, num, fieldsOf, fieldKind, uniq, humanize, PlotError, highlightSet, colorField } from '../data.js';
 import { yAxisMargin, yAxisTop, yGrid, yTickLabels, gridX, ticksWidth, xBaseline } from '../axes.js';
-import { createFrame, hash as hashStr } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { ctx } from '../context.js';
 import { histogram as binValues, kde as kdeEst, scottBandwidth, ecdf as ecdfEst, quantile, finite, median, extent } from '../stats.js';
 import { isEn } from '../i18n.js';
@@ -43,7 +43,7 @@ function noNumbers(field, en, isLog) {
 
 /** Campo de grupo: `hue` (seaborn), `series` o `color` (si no es un hex). */
 export function hueField(spec) {
-  const h = spec.hue ?? spec.series ?? (typeof spec.color === 'string' && !spec.color.startsWith('#') ? spec.color : undefined);
+  const h = spec.hue ?? spec.series ?? colorField(spec);
   return h || null;
 }
 
@@ -208,7 +208,7 @@ export function hist(spec, theme) {
   const valueOverride = horizontal ? spec.xDomain : spec.yDomain;
   const vAx = axisDomain([0, vMax], { domain: multiple === 'fill' ? [0, 1] : valueOverride, count: Math.max(3, Math.round((horizontal ? area.w / 110 : area.h / 64))), zero: true, integer: stat === 'count' && multiple !== 'fill' });
   const binDom = dom ? [dom[0], dom[1]] : [bins[0].x0, bins[bins.length - 1].x1];
-  const clipId = 'pa-clip-h' + Math.abs(hashStr((spec.title || '') + field + area.w)).toString(36);
+  const clipId = chartId(spec, 'clip-h');
   const writeDomains = (bin, val) => { if (spec._domains && typeof spec._domains === 'object') { spec._domains[horizontal ? 'y' : 'x'] = bin; spec._domains[horizontal ? 'x' : 'y'] = val; } };
 
   if (!horizontal) {

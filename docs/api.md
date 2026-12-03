@@ -20,6 +20,8 @@ Draws a chart and returns an SVG string. Works in Node, Deno, Bun and the browse
 const svg = plot({ type: 'bar', data, x: 'region', y: 'sales', title: 'Biobío leads with 30%' });
 ```
 
+The root `<svg>` carries `style="max-width:100%;height:auto;…"` so it shrinks with its container. `inlineSize: false` leaves those two out (width, height and viewBox stay), so a page's CSS sets the size without `!important`.
+
 ### `safePlot(spec)`
 
 The version to expose as an agent tool: it never throws.
@@ -49,6 +51,10 @@ A self-contained HTML dashboard with best-practice layout, shared colors, KPIs a
 ### `describe(spec)`
 
 Returns a text description of the chart, such as "Highest: Biobío with 1,240 (30%)…". The same text goes into the SVG's `<desc>` for screen readers.
+
+### `skinCSS(specs)`
+
+The skin rules of `bare` specs drawn with `bare: { skinCSS: false }`, to write once in the page instead of once per SVG: `".pa-skins{--pa-k1:#6e86c8}html.classic .pa-skins{--pa-k1:#0b3f8c}"`. Each variable appears once however many specs share it; empty when only page variables change between skins. See [Light marks](themes.md#light-marks-bare).
 
 ## In the browser
 

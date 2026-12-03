@@ -32,6 +32,8 @@ import './types/waffle.js';
 import './types/dendrogram.js';
 import './types/dotplot.js';
 import './types/rail.js';
+import './types/ribbon.js';
+import './types/dumbbell.js';
 
 export * from './base.js';
 export { default } from './base.js';

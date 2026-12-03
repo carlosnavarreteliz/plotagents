@@ -3,7 +3,7 @@
 // el flujo. Útil para migraciones, comercio entre bloques o transferencias.
 import { el, g, text, tip, esc } from '../svg.js';
 import { measure, truncate, wrap } from '../text.js';
-import { makeFormat, formatNumber } from '../format.js';
+import { makeFormat, shareFmt } from '../format.js';
 import { colorMap, readable, halo } from '../theme.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, PlotError, pick } from '../data.js';
 import { createFrame } from '../frame.js';
@@ -76,7 +76,8 @@ export function chord(spec, theme) {
   const cmap = colorMap(sizeOrder.map((i) => names[i]), theme, spec.colors);
   const colorOf = (i) => cmap.get(names[i]);
   const fmt = makeFormat(spec.format, locale, ribbons.map((r) => r.v).concat(totals));
-  const pct = (a, b) => (b > 0 ? formatNumber((a / b) * 100, a / b < 0.1 ? 1 : 0, locale, true) + '%' : '');
+  const share = shareFmt(locale);
+  const pct = (a, b) => (b > 0 ? share(a, b) : '');
 
   const legend = spec.legend === true || (spec.legend && typeof spec.legend !== 'boolean') ? sizeOrder.map((i) => ({ label: names[i], color: colorOf(i) })) : [];
   const W = spec.width || 720;

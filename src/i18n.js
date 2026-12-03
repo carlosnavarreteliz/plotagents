@@ -26,7 +26,7 @@ export function langOf(locale) {
 export const words = (locale) => WORDS[langOf(locale)];
 
 /** ¿El locale es inglés? */
-export const isEn = (locale) => String(locale || 'es').startsWith('en');
+export const isEn = (locale) => langOf(locale) === 'en';
 
 /** Texto en inglés si el locale es inglés; en castellano si no. */
 export const esEn = (locale, es, en) => (isEn(locale) ? en : es);

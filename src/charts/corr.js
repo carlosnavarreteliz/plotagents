@@ -12,7 +12,7 @@ import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, Plo
 import { createFrame } from '../frame.js';
 import { leaves, elbows } from '../tree.js';
 import { ctx } from '../context.js';
-import { pearson, polyfit, histogram, kde as kdeEst } from '../stats.js';
+import { pearson, polyfit, histogram, kde as kdeEst, extent } from '../stats.js';
 import { hueField, axisDomain, tickFmt } from './dist.js';
 import { isEn } from '../i18n.js';
 
@@ -402,7 +402,7 @@ export function pairplot(spec, theme) {
         const gp = pts.filter((p) => p.key === key);
         if (gp.length < 3) continue;
         const f = polyfit(gp.map((p) => p.x), gp.map((p) => p.y));
-        const lo = Math.min(...gp.map((p) => p.x)), hi = Math.max(...gp.map((p) => p.x));
+        const [lo, hi] = extent(gp.map((p) => p.x));
         const clampY = (v) => Math.max(py(i), Math.min(py(i) + s, ys(v)));
         out.push(el('line', { x1: xs(lo), y1: clampY(f.predict(lo)), x2: xs(hi), y2: clampY(f.predict(hi)), stroke: K === 1 ? theme.ink : colorOf(key), strokeWidth: 1.75, opacity: 0.9 }));
       }

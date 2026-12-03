@@ -18,7 +18,7 @@ import { g, text, tip } from '../svg.js';
 import { measure } from '../text.js';
 import { makeFormat, formatNumber } from '../format.js';
 import { colorMap, ramp } from '../theme.js';
-import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, PlotError, push } from '../data.js';
+import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, PlotError, push, colorField } from '../data.js';
 import { createFrame } from '../frame.js';
 import { ctx } from '../context.js';
 import { esEn as T, isEn } from '../i18n.js';
@@ -77,7 +77,7 @@ export function wordcloud(spec, theme) {
     const fields = fieldsOf(data);
     const textF = spec.text ?? spec.word ?? spec.label ?? spec.x ?? fields.find((f) => /^(word|palabra|term|término|termino|text|texto|tag|keyword)$/i.test(f)) ?? fields.find((f) => fieldKind(data, f) === 'category');
     valueF = spec.value ?? spec.size ?? spec.y ?? fields.find((f) => f !== textF && fieldKind(data, f) === 'number');
-    groupF = spec.series ?? spec.hue ?? spec.group ?? (typeof spec.color === 'string' && !spec.color.startsWith('#') ? spec.color : null);
+    groupF = spec.series ?? spec.hue ?? spec.group ?? (colorField(spec) ?? null);
     requireField(data, textF, 'text');
     if (valueF) requireField(data, valueF, 'value');
     if (groupF) requireField(data, groupF, 'series');

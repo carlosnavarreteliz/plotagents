@@ -9,18 +9,18 @@
 // mostrado; un puesto fuera de las N se dibuja en una fila «más abajo», hueco,
 // y el tooltip dice el puesto real. El color sigue a la entidad.
 import { tipper } from '../tooltip.js';
-import { el, g, text, tip } from '../svg.js';
+import { el, g, text } from '../svg.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat, parseDate } from '../format.js';
 import { colorMap, readable } from '../theme.js';
 import { ensureData, requireField, uniq, num, fieldKind, inferXY, PlotError, highlightSet } from '../data.js';
 import { createFrame } from '../frame.js';
 import { xLabels } from '../axes.js';
-import { langOf } from '../i18n.js';
+import { isEn } from '../i18n.js';
 
 export function bump(spec, theme) {
   const locale = spec.locale || 'es';
-  const en = langOf(locale) === 'en';
+  const en = isEn(locale);
   const data = ensureData(spec);
   const TT = tipper(spec, data, locale);
   const inf = inferXY(spec, data);

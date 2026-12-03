@@ -20,15 +20,14 @@ import { measure, truncate } from '../text.js';
 import { makeFormat, parseDate, formatDate, formatNumber } from '../format.js';
 import { timeTicks, niceStep, linear } from '../scale.js';
 import { colorMap, ramp, textOn, readable } from '../theme.js';
-import { ensureData, requireField, num, uniq, fieldsOf, fieldKind, PlotError, highlightSet, push } from '../data.js';
+import { ensureData, requireField, num, uniq, fieldsOf, fieldKind, PlotError, highlightSet, push, colorField, blank } from '../data.js';
 import { objList, xLabels } from '../axes.js';
-import { createFrame, hash } from '../frame.js';
+import { createFrame, chartId } from '../frame.js';
 import { dashedMatcher, hatcher, dashedAttrs, dashedDefaultLabel, truthy } from '../dashed.js';
 import { esEn as T, isEn } from '../i18n.js';
 
 const DAY = 864e5;
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
-const blank = (v) => v === undefined || v === null || v === '';
 
 /** Lista de dependencias: "A", ["A", "B"] o "A, B". */
 const depsOf = (v) => (blank(v) ? [] : Array.isArray(v) ? v.map(String) : String(v).split(/\s*[,;|]\s*/)).map((s) => s.trim()).filter(Boolean);
@@ -47,7 +46,7 @@ export function gantt(spec, theme) {
   const startF = spec.start ?? (typeof spec.x === 'string' ? spec.x : null) ?? pick(/^(start|inicio|desde|begin|comienzo|from)/i) ?? fields.find((f) => kind[f] === 'date');
   const durF = spec.duration ?? null;
   const endF = spec.end ?? spec.x2 ?? (durF ? null : pick(/^(end|fin|hasta|finish|termino|término|due|vence|to)$/i) ?? fields.find((f) => f !== startF && kind[f] === 'date'));
-  const groupF = spec.group ?? spec.series ?? spec.hue ?? (typeof spec.color === 'string' && !spec.color.startsWith('#') ? spec.color : null)
+  const groupF = spec.group ?? spec.series ?? spec.hue ?? (colorField(spec) ?? null)
     ?? pick(/^(phase|fase|group|grupo|stream|workstream|etapa|equipo|team|area|área|categoria|categoría)$/i, (f) => f !== taskF && kind[f] === 'category');
   const progF = spec.progress ?? pick(/^(progress|avance|progreso|complete|completado|done|pct)$/i);
   const depF = spec.dependsOn ?? spec.after ?? pick(/^(depends|dependson|depends_on|after|predecessor|predecesor|depende|despues|después)/i);
@@ -158,7 +157,7 @@ export function gantt(spec, theme) {
   const critColor = spec.criticalColor || theme.status?.critical || theme.categorical[1];
 
   // ── Marco ───────────────────────────────────────────────────────────────
-  const gid = 'pa-gantt-' + Math.abs(hash(String(spec.title) + tasks.length)).toString(36);
+  const gid = chartId(spec, 'gantt');
   const H = hatcher(theme, gid);
   const dm = dashedMatcher(spec, data, taskF, groupF);
   const dashedLabel = spec.dashedLabel ?? dashedDefaultLabel(locale);
