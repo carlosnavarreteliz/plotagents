@@ -6,7 +6,7 @@ export type ChartType =
   | 'box' | 'violin' | 'strip' | 'swarm' | 'point' | 'radar'
   | 'treemap' | 'sunburst' | 'donut' | 'pie' | 'heatmap' | 'sankey' | 'kpi'
   | 'network' | 'chord' | 'pyramid' | 'flowchart' | 'gantt' | 'wordcloud' | 'choropleth' | 'symbolmap' | 'pointmap' | 'table' | 'corr' | 'pairplot'
-  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail'
+  | 'spark' | 'bump' | 'waffle' | 'dendrogram' | 'dotplot' | 'rail' | 'ribbon'
   // Aliases (seaborn and others)
   | 'barplot' | 'countplot' | 'lineplot' | 'scatterplot' | 'histplot' | 'kdeplot' | 'ecdfplot'
   | 'lmplot' | 'boxplot' | 'violinplot' | 'stripplot' | 'swarmplot' | 'beeswarm' | 'pointplot' | 'spider'
@@ -114,7 +114,10 @@ export interface RefLine {
   /** dotplot: dash the line: true (3 3) or an SVG dash pattern ("4 2"). */
   dash?: boolean | string;
 }
-export interface Annotation { x: string | number | Date; label?: string }
+/** An event at `x`, or with `to` a range from `x` to `to` (shaded, its label at the start, never truncated). */
+export interface Annotation { x: string | number | Date; to?: string | number | Date; label?: string; color?: string }
+/** line `spans`: a label for the span between two marks (a span average, not a value at any year). "\n" breaks lines. */
+export interface Span { from: string | number; to: string | number; label: string }
 
 export interface Theme {
   name: string;
@@ -197,6 +200,23 @@ export interface PathsGeo {
   points?: Record<string, [number, number]>;
   /** Display names (a [name, …] array uses the first). */
   names?: Record<string, string | string[]>;
+}
+
+/** One pyramid of a multi-view pyramid (e.g. one census): its own rows on the shared frame and value scale. */
+export interface PyramidView {
+  /** Goes in data-view: lowercase letters, digits, "-" or "_" (default: the index). */
+  id?: string;
+  label?: string;
+  data?: Row[];
+  /** An outline shown only in this view (the spec-level one stays on top of every view). */
+  compareData?: Row[];
+  ageUnknown?: string | string[];
+  /** How this view's printed ends are read, when its book uses another convention. */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
+  tooltip?: Spec['tooltip'];
+  age?: string;
+  sex?: string;
+  value?: string;
 }
 
 /** One reading of a multi-view choropleth: a patch of the spec over the same shapes. */
@@ -329,7 +349,7 @@ export interface Spec {
   to?: string;
   items?: KpiItem[];
   format?: Format;
-  /** x values when x is a measure (scatter, regplot, hist). dendrogram (horizontal): the height-axis ticks, like `tickFormat`. */
+  /** x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year. dendrogram (horizontal): the height-axis ticks, like `tickFormat`. */
   xFormat?: Format;
   /** dendrogram: format of the height-axis ticks, apart from `format` (tooltips). Default: `format`. */
   tickFormat?: Format;
@@ -338,6 +358,10 @@ export interface Spec {
   stack?: boolean | 'percent';
   /** Stacked bar/column: px between stacked segments (default 2; 0 joins them). */
   stackGap?: number;
+  /** bar: bars diverge from this value instead of 0 (`baseline: 100` for an index with Chile = 100). Axis, labels, tooltips and refLines stay in the original scale; a line marks the base. Ignored when stacked. */
+  baseline?: number;
+  /** bar with `baseline`: the name on the base line ("Chile" → "Chile · 100"); false drops the line. */
+  baselineLabel?: string | false;
   horizontal?: boolean;
   sort?: 'desc' | 'asc' | 'none' | 'alpha' | 'start';
   top?: number;
@@ -354,6 +378,14 @@ export interface Spec {
   annotations?: Annotation[];
   index?: boolean;
   curve?: 'linear' | 'smooth' | 'step';
+  /** line: false draws each value as a loose mark at its true x, with no line between them (a line reads as interpolation: irregular censuses). No end labels by default; a `dashed` series is hollow. */
+  connect?: boolean;
+  /** line with `connect: false`: a dot (default) or a column of fixed width from zero ("column" implies `connect: false`; no log scale). Series that share an x stand side by side around it. */
+  mark?: 'dot' | 'column';
+  /** line with `mark: "column"`: column width in px (default 18, 14 under 420 px); narrowed only when neighbours would touch. */
+  barWidth?: number;
+  /** line: a label per span between consecutive marks, under the x axis with a bracket from mark to mark. true / "rate": average change per x unit ("a year" on years and dates); "change": the whole difference; "growth": compound average annual growth, (b / a)^(1 / years) − 1, "+1,8 % al año" (exact dates as x); or your own spans. At most 2 rows of labels on a phone, 3 otherwise; one that fits nowhere keeps its bracket and tooltip. Computed on the first non-dashed series in focus. */
+  spans?: boolean | 'rate' | 'change' | 'growth' | Span[];
   zero?: boolean;
   /** box: overlay observations. line: markers on every point, or only on the series named (list or { series: true }). */
   points?: boolean | string[] | Record<string, boolean>;
@@ -532,10 +564,14 @@ export interface Spec {
   borderColor?: string;
   borderWidth?: number;
   pointRadius?: number;
-  /** choropleth: several readings of one geometry in one SVG; switch with `data-view` on the root (plotagents/views) or `viewSelector`. */
-  views?: MapView[];
   /**
-   * choropleth with `views`: CSS-only switching from outside the SVG. The selector of an ANCESTOR of the <svg> under which a view shows,
+   * choropleth: several readings of one geometry in one SVG. pyramid: several pyramids (one per census) on one frame and value scale,
+   * each in its own `.pv<i>` group; the spec-level `compareData` outline stays on top. Switch with `data-view` on the root
+   * (plotagents/views) or `viewSelector`.
+   */
+  views?: MapView[] | PyramidView[];
+  /**
+   * choropleth or pyramid with `views`: CSS-only switching from outside the SVG. The selector of an ANCESTOR of the <svg> under which a view shows,
    * with "{id}" (e.g. "#block:has(input[value={id}]:checked)"), or a function (id, index) => selector. The rules then follow it instead
    * of `data-view`; the first view shows when none matches. Tooltips (attributes) still need setView/bindViews to swap.
    */
@@ -595,6 +631,24 @@ export interface Spec {
   /** pyramid */
   age?: string;
   sex?: string;
+  /** pyramid: age axis in years; each bar as tall as its bracket and as long as its value per year of age (with `percent`, % of the population per year of age). Irregular brackets and other censuses then compare. */
+  perYear?: boolean;
+  /** pyramid with `perYear`: top of the age axis (default 100 or the highest bracket end); an open bracket is drawn hatched up to it. */
+  ageMax?: number;
+  /** pyramid: fields with each bracket's first and last age (inclusive; empty `ageTo` = open), instead of reading the labels. */
+  ageFrom?: string;
+  /** pyramid: field with each bracket's printed end, read by `ageBounds` (default: last age included). */
+  ageTo?: string;
+  /** pyramid: field with each bracket's exclusive end (the next bracket's start); wins over `ageTo` where filled. */
+  ageEnd?: string;
+  /** pyramid: how a printed end (label or `ageTo`) is read: "inclusive" (default, "0-4" covers up to 5), "touching" (the next bracket's start: "de 7 a 15", "de 15 a 25") or "auto" (inclusive unless it would overlap the next bracket). */
+  ageBounds?: 'inclusive' | 'touching' | 'auto';
+  /** pyramid with `views` or `perYear`: "fit" (default) scales to every bar; "mark" lets brackets under one year exceed the common scale, cut at the edge with a tip and their value. Bars beyond a fixed `xDomain` are always marked. */
+  overflow?: 'fit' | 'mark';
+  /** pyramid: labels that mean unknown age, besides the recognized ones ("ignorada", "sin dato", "unknown"…); written apart, never spread. */
+  ageUnknown?: string | string[];
+  /** pyramid: legend name of the `compareData` outline. */
+  compareLabel?: string;
   percent?: boolean;
   /** pointmap: tile basemap with lat/lon dots. */
   lat?: string;
@@ -689,8 +743,8 @@ export interface Spec {
   /** Group consecutive categories along the axis (bar: either names the category groups). Nothing is reordered. */
   xGroup?: string;
   yGroup?: string;
-  /** Label every Nth category (still thinned further on collision). */
-  xTicks?: { every?: number };
+  /** heatmap/bar/strip: every Nth category. line: "data" puts a tick at every x that holds a value. */
+  xTicks?: { every?: number } | 'data';
   yTicks?: { every?: number };
   facetOrder?: string[];
   /** gantt */
@@ -753,6 +807,24 @@ export interface Spec {
   ticks?: Array<number | [number, string]>;
   /** dotplot: largest dot diameter in px. */
   dotSize?: number;
+  /** ribbon: the field naming the row each part belongs to (default "row"). */
+  row?: string;
+  /** ribbon: the rows in order: `label` on the left (linking to `href`), `note` after the row total. */
+  rows?: Array<{ id: string | number; label?: string; note?: string; href?: string }>;
+  /** ribbon: a dashed line with its text before a row (an event between two counts). */
+  breaks?: Array<{ before: string | number; label?: string }>;
+  /** ribbon: px between rows. */
+  rowGap?: number;
+  /** ribbon: px of slot between two parts (default 1.5). */
+  gap?: number;
+  /** ribbon: a field whose text (lines split by \n) is added to each part's tooltip. */
+  detail?: string;
+  /** ribbon: the figure under a part's name when the row is tall enough: its value (default) or its share of the row. */
+  partValue?: 'value' | 'share';
+  /** ribbon: false drops the row names on the left. */
+  rowLabels?: boolean;
+  /** ribbon: color of the names written inside the parts (default: the surface color). */
+  labelColor?: string;
   /** spark: false hides the end dot. */
   dot?: boolean;
   /** rail: low and high ends (a field of the row, or a number). */

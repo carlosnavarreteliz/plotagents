@@ -19,6 +19,7 @@ import { getGeo } from '../geo/registry.js';
 import { ISO2, microstateFeatures } from '../geo/iso.js';
 import { mercator, equalEarth, planar, projections, makeProjection, fit, aspectOf, pathD, centroid, rings, polygonsOf, isPointGeom, isLineGeom } from '../geo/projection.js';
 import { dashedMatcher, hatcher, dashedAttrs, dashedDefaultLabel, DASH } from '../dashed.js';
+import { viewSelectorOf } from '../viewcss.js';
 
 const T = (locale, es, en) => (String(locale || 'es').startsWith('en') ? en : es);
 
@@ -1467,25 +1468,8 @@ export function viewStates(spec) {
   });
 }
 
-/**
- * `viewSelector`: el selector CSS de un ancestro bajo el que se ve cada vista.
- * Un texto con {id} ("#mapa:has(input[value={id}]:checked)") o, desde JS, una
- * función (id, i) => selector. Devuelve null si no viene.
- */
-export function viewSelectorOf(spec, locale = 'es') {
-  const v = spec.viewSelector;
-  if (v === undefined || v === null || v === false) return null;
-  const bad = (msg) => new PlotError(T(locale, `\`viewSelector\` ${msg[0]}`, `\`viewSelector\` ${msg[1]}`), 'viewSelector: "#mapa:has(input[value={id}]:checked)"');
-  if (typeof v === 'string' && !v.includes('{id}')) throw bad(['necesita {id}: si no, todas las vistas tendrían el mismo selector.', 'needs {id}: otherwise every view would get the same selector.']);
-  if (typeof v !== 'string' && typeof v !== 'function') throw bad(['es un texto con {id} o una función (id) => selector.', 'is a string with {id} or a function (id) => selector.']);
-  return (id, i) => {
-    const s = String(typeof v === 'function' ? v(id, i) : v.split('{id}').join(id)).trim();
-    // Va dentro del <style> del SVG: sin llaves, punto y coma, comentarios, "<" ni "&".
-    if (!s || /[<&{};]|\/\*/.test(s)) throw bad([`no sirve como selector: "${s}".`, `is not a usable selector: "${s}".`]);
-    // Una lista ("a, b") se agrupa para que " .clase" se aplique a cada parte.
-    return /,/.test(s) ? `:is(${s})` : s;
-  };
-}
+// `viewSelectorOf` vive en ../viewcss.js (lo comparte la pirámide); se sigue exportando desde aquí.
+export { viewSelectorOf };
 
 /** Valores de una vista sobre las formas de la base (misma lista, mismo orden). */
 function viewModel(V, own, m, locale) {

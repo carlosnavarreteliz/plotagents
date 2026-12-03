@@ -66,6 +66,8 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 
 **Datos que faltan.** Un dato que falta nunca es un cero: la barra no se dibuja, el tooltip dice `missingLabel` («sin dato» / «no data») y `missingMark: "s/d"` lo escribe en la base. Con `stack: "percent"`, una función `format` recibe la participación como fracción (0–1).
 
+**Divergentes desde un valor.** `baseline: 100` dibuja cada barra desde 100 en vez de 0, hacia arriba o hacia abajo (un índice con Chile = 100). El eje, los rótulos, el tooltip y las `refLines` siguen en la escala original (112, no +12), y una línea marca la base: `baselineLabel: "Chile"` escribe «Chile · 100» sobre ella (encima de las barras cuando son horizontales), y `false` la quita. Las barras apiladas la ignoran. Usa una base redonda, porque las marcas del eje se cuentan desde ella. En un teléfono el gráfico es el mismo, con el rótulo de la base fuera de la primera barra.
+
 ## Tiempo
 
 ### `line` · `area`
@@ -75,7 +77,7 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | Opción | Significado |
 |---|---|
 | `labels` | Etiquetas al final (activadas por defecto para cada serie que cabe; las etiquetas que chocan reciben líneas guía). |
-| `annotations` | `[{ x: "2024-01", label: "New branch" }]`. |
+| `annotations` | `[{ x: "2024-01", label: "New branch" }]`; con `to`, un tramo: `{ x: 1879, to: 1884, label: "Guerra del Pacífico" }` va sombreado y su rótulo nunca se trunca. |
 | `index` | Lleva cada serie a base 100 en su primer valor. |
 | `ci`, `errorbar`, `estimator` | `lineplot` de seaborn: media y banda de confianza cuando hay varias filas por x. |
 | `curve` | `"linear"` (por defecto), `"smooth"` (monótona, nunca inventa picos), `"step"`. |
@@ -85,6 +87,14 @@ El eje de valores siempre termina en el primer valor redondo igual o mayor que l
 | `stack` | Áreas: `true` (por defecto con series), `"percent"` o `false` para superponerlas. |
 | `fill` | Línea única: `false` quita el degradado suave. |
 | `xRange` | Rango visible `[from, to]`; es lo que fija el deslizador de rango (`slider: true`). |
+
+**Conteos en fechas irregulares: nada los une.** Censos, encuestas cada tantos años: entre ellos nadie contó, y una línea se lee como interpolación. `connect: false` dibuja cada valor como un punto en su x verdadero, sin nada que los una; `mark: "column"` dibuja en cambio una columna de ancho fijo (`barWidth`, px) desde cero. `xTicks: "data"` pone una marca en cada año contado. `spans: true` escribe bajo el eje el cambio promedio por año de cada tramo entre dos marcas, con un corchete de marca a marca (`"change"` para la diferencia entera, `"growth"` para la tasa media anual compuesta, «+1,8 % al año», o tus propios `[{ from, to, label }]`). Para el crecimiento entre censos, da fechas exactas en x (`"1895-11-28"`), así los años entre ellos son exactos, y `xFormat: "year"` para rotularlos por su año. Los rótulos de tramo pasan a dos líneas y toman la primera fila libre: a lo más 2 filas en un teléfono y 3 en los demás casos. Uno que aun así no cabe conserva su corchete y su tooltip, pero no su texto. Una segunda cifra en el mismo x (preliminar y definitiva) es una serie `dashed`: una columna rayada junto a la firme, o un anillo hueco alrededor de su punto. Sin rótulos al final por omisión; la leyenda nombra las series.
+
+```js
+plot({ type: 'line', data, x: 'año', y: 'población', series: 'cifra', mark: 'column', xTicks: 'data',
+  spans: true, dashed: ['Preliminar'], dashedLabel: 'Preliminar',
+  annotations: [{ x: 1879, to: 1884, label: 'Guerra del Pacífico' }] });
+```
 
 **Intervalos dados y tooltips sin runtime.** `band: { lower: 'lo', upper: 'hi', label: 'Intervalo 80 %' }` dibuja tal cual un intervalo que ya viene calculado (la proyección de un modelo, un rango publicado), sin estimador, y lo nombra en la leyenda; se combina con `dashedFrom`. `crosshair: false` (implícito con `tooltip`) escribe una columna por x con su propio `data-tip` en vez del crosshair del navegador, para páginas que traen su propia capa de tooltips.
 
@@ -335,6 +345,27 @@ Las áreas son exactas: no hay franjas de encabezado que le quiten espacio a un 
 ### `pyramid` (`populationpyramid`)
 
 Grupos de edad (`age` o `y`), dos lados (`sex`, `series` o `hue`) y un valor. Barras enfrentadas con las edades en la columna central; `percent: true` para proporciones de la población; `compareData`, o `time` + `compare`, dibuja un año anterior como un contorno escalonado.
+
+**Censo a censo, con tramos irregulares.** Los censos antiguos agrupan la edad de otro modo (quinquenios, decenios, 0-6 y 7-14…). `perYear: true` pasa el eje de edad a años: cada barra mide de alto lo que cubre su tramo y de largo su valor dividido por esos años (personas por año de edad, o con `percent` el porcentaje de la población por año de edad); así tramos de distinto ancho se comparan y otro censo se superpone como contorno. Los tramos se leen del rótulo (`"0-4"`, `"0 a 4"`, `"80 y más"`, `"80+"`, `"menos de 1"`, una edad sola) o de los campos `ageFrom` / `ageTo` (`ageTo` vacío = abierto). Los rótulos pueden ir en meses (`"hasta 1 mes"`, `"de 1 a 3 meses"`, `"de 6 meses a 1 año"`). Un tramo abierto va rayado hasta `ageMax` (100 por omisión) y se rotula; una fila de edad ignorada (`"Ignorada"`, `"sin dato"`, `"unknown"` o tu propio `ageUnknown`) se escribe aparte bajo la pirámide, nunca repartida entre los tramos. Un rótulo que no se entiende detiene el dibujo con un error; no se descarta.
+
+**Dónde termina un tramo.** Por omisión el fin impreso es la última edad incluida: `"0-4"` y `ageTo: 4` cubren hasta los 5. Los libros antiguos imprimen en cambio tramos que se tocan (`"de 7 a 15"`, `"de 15 a 25"`; `"hasta 1 mes"`, `"de 1 a 3 meses"`): ahí el fin es donde empieza el tramo siguiente. Dilo en vez de restar 1: `ageBounds: "touching"` lee así todo fin impreso (rótulo o `ageTo`), y un tramo sin fin que no es el último termina donde empieza el siguiente; `ageBounds: "auto"` lee los fines como inclusivos salvo donde así pisarían al siguiente, lo que cubre las tablas mixtas (`"menores de 1 año"`, `"de 1 a 5"`, `"de 6 a 9"`); o da un campo `ageEnd`, siempre exclusivo, que manda sobre `ageTo` en las filas donde viene. Con `"touching"` o `"auto"`, dos tramos que aún se pisan detienen el dibujo con un error. Una vista puede traer su propio `ageBounds`.
+
+| impreso | `inclusive` (por omisión) | `touching` | `auto` (el siguiente empieza en…) |
+| --- | --- | --- | --- |
+| `0-4` | 0 a 5 | 0 a 4 | 0 a 5 (5) |
+| `de 7 a 15` | 7 a 16 | 7 a 15 | 7 a 15 (15) |
+| `hasta 1 mes` | 0 a 2 meses | 0 a 1 mes | 0 a 1 mes (1 mes) |
+
+**Barras que se pasan de la escala.** Los tramos en meses, por año de edad, son muy largos (los nacidos de un mes por doce) y achicarían a todos los demás censos para caber. `overflow: "mark"` los deja fuera de la escala común: los tramos de menos de un año no la fijan, y la barra que se pasa se corta en el borde del marco con una punta hacia afuera y su valor escrito encima (las contiguas comparten una punta y la mayor cifra; cada tooltip dice que se sale de la escala). Una barra que pasa un `xDomain` fijo se corta y marca siempre igual. La escala de las vistas no cambia.
+
+`views: [{ id, label, data, compareData? }, …]` pone varias pirámides en un SVG con un mismo marco y una misma escala. Cada vista dibuja sus barras, la participación de cada lado y la nota de edad ignorada en su grupo `.pv<i>`. El contorno de `compareData` en el spec (por ejemplo, el último censo) va una sola vez, encima de todas las vistas; un `compareData` dentro de una vista se ve sólo en ella. Se cambia como en los mapas: `data-view` en la raíz (`plotagents/views`), o `viewSelector` con un radio y sin script. Cada marca lleva su propio `data-tip`, y sólo la vista visible recibe el hover. Las vistas no cambian el marco (`width`, `height`, `perYear`, `percent`, `xDomain`, `ageMax`, `sides`, `colors`, `format`…). Sin `perYear`, todas las vistas deben traer los mismos tramos. En un `facet`, las pirámides comparten la escala del valor (y con `perYear`, el eje de edad).
+
+```js
+plot({ type: 'pyramid', age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true,
+  compareData: filas2024, compareLabel: 'Censo 2024',
+  views: [{ id: 'c1895', label: '1895', data: filas1895 }, { id: 'c1930', label: '1930', data: filas1930 }, { id: 'c2024', label: '2024', data: filas2024 }],
+  viewSelector: '#piramide:has(input[value={id}]:checked)' });
+```
 
 ### `donut` · `pie`
 

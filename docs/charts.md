@@ -66,6 +66,8 @@ The value axis always ends on the first round value at or above the largest bar,
 
 **Missing values.** A missing value is never a zero: the bar is not drawn, the tooltip says `missingLabel` ("sin dato" / "no data") and `missingMark: "n/a"` writes it at the base. With `stack: "percent"`, a `format` function receives the share as a fraction (0–1).
 
+**Diverging from a value.** `baseline: 100` draws each bar from 100 instead of 0, up or down (an index where Chile = 100). The axis, value labels, tooltips and `refLines` stay in the original scale (112, not +12), and a line marks the base: `baselineLabel: "Chile"` writes "Chile · 100" on it (above the bars when they are horizontal), and `false` drops it. It is ignored for stacked bars. Pick a round base, because the ticks are counted from it. Phones get the same chart, with the base label kept off the first bar.
+
 ## Time
 
 ### `line` · `area`
@@ -75,7 +77,7 @@ The value axis always ends on the first round value at or above the largest bar,
 | Option | Meaning |
 |---|---|
 | `labels` | End labels (default on for every series that fits; colliding labels get leader lines). |
-| `annotations` | `[{ x: "2024-01", label: "New branch" }]`. |
+| `annotations` | `[{ x: "2024-01", label: "New branch" }]`; with `to`, a range: `{ x: 1879, to: 1884, label: "War of the Pacific" }` is shaded and its label is never truncated. |
 | `index` | Rebase each series to 100 at its first value. |
 | `ci`, `errorbar`, `estimator` | seaborn `lineplot`: mean and confidence band when there are several rows per x. |
 | `curve` | `"linear"` (default), `"smooth"` (monotone, never invents peaks), `"step"`. |
@@ -85,6 +87,14 @@ The value axis always ends on the first round value at or above the largest bar,
 | `stack` | Areas: `true` (default with series), `"percent"`, or `false` to overlap. |
 | `fill` | Single line: `false` removes the soft gradient. |
 | `xRange` | Visible range `[from, to]`; this is what the range slider sets (`slider: true`). |
+
+**Counts at irregular dates: no line between them.** Censuses, surveys every few years: nobody counted in between, and a line reads as interpolation. `connect: false` draws each value as a dot at its true x with nothing joining them; `mark: "column"` draws a column of fixed width (`barWidth`, px) from zero instead. `xTicks: "data"` puts a tick at each counted year. `spans: true` writes, under the axis, the average change per year of each span between two marks, with a bracket from mark to mark (`"change"` for the whole difference, `"growth"` for the compound average annual growth rate, "+1,8 % al año", or your own `[{ from, to, label }]`). For growth between censuses, give exact dates as x (`"1895-11-28"`) so the years between them are exact, and `xFormat: "year"` to label them by year. Span labels wrap to two lines and take the first free row: at most 2 rows on a phone and 3 otherwise. A label that still does not fit keeps its bracket and tooltip but no text. A second figure at the same x (preliminary vs final) is a `dashed` series: a hatched column beside the firm one, or a hollow ring around its dot. End labels are off by default; the legend names series.
+
+```js
+plot({ type: 'line', data, x: 'year', y: 'population', series: 'figure', mark: 'column', xTicks: 'data',
+  spans: true, dashed: ['Preliminary'], dashedLabel: 'Preliminary',
+  annotations: [{ x: 1879, to: 1884, label: 'War of the Pacific' }] });
+```
 
 **Given intervals and tooltips without a runtime.** `band: { lower: 'lo', upper: 'hi', label: '80% interval' }` draws an interval that comes already computed (a model's projection, a published range) as is, with no estimator, and names it in the legend; it combines with `dashedFrom`. `crosshair: false` (implied by `tooltip`) writes one column per x with its own `data-tip` instead of the browser crosshair, for pages that bring their own tooltip layer.
 
@@ -335,6 +345,27 @@ Areas are exact: there are no header bands taking space from a group. Categories
 ### `pyramid` (`populationpyramid`)
 
 Age groups (`age` or `y`), two sides (`sex`, `series` or `hue`) and a value. Back-to-back bars with the ages in the center column; `percent: true` for shares of the population; `compareData`, or `time` + `compare`, draws an earlier year as a stepped outline.
+
+**Census by census, with irregular brackets.** Old censuses group ages differently (quinquennial, decennial, 0-6 and 7-14…). `perYear: true` turns the age axis into years: each bar is as tall as its bracket is wide and as long as its value divided by the years it covers (people per year of age, or with `percent` the share of the population per year of age), so brackets of different widths compare and another census overlays as an outline. Brackets are read from the labels (`"0-4"`, `"0 a 4"`, `"80 y más"`, `"80+"`, `"menos de 1"`, a single age) or from `ageFrom` / `ageTo` fields (empty `ageTo` = open). Labels may be in months (`"hasta 1 mes"`, `"de 1 a 3 meses"`, `"de 6 meses a 1 año"`). An open bracket is hatched up to `ageMax` (default 100) and named; an unknown-age row (`"Ignorada"`, `"sin dato"`, `"unknown"`, or your own `ageUnknown`) is written apart under the pyramid, never spread over the brackets. A label it cannot read stops with an error rather than being dropped.
+
+**Where a bracket ends.** By default a printed end is the last age included: `"0-4"` and `ageTo: 4` cover up to 5. Old books print brackets that touch instead (`"de 7 a 15"`, `"de 15 a 25"`; `"hasta 1 mes"`, `"de 1 a 3 meses"`): there the end is where the next bracket starts. Say so rather than subtracting 1: `ageBounds: "touching"` reads every printed end (label or `ageTo`) that way, and a bracket with no end that is not the last ends at the next start; `ageBounds: "auto"` reads ends as inclusive except where that would overlap the next bracket, which covers mixed tables (`"menores de 1 año"`, `"de 1 a 5"`, `"de 6 a 9"`); or give an `ageEnd` field, always exclusive, which wins over `ageTo` in the rows where it is filled. With `"touching"` or `"auto"`, brackets that still overlap stop with an error. A view may set its own `ageBounds`.
+
+| printed | `inclusive` (default) | `touching` | `auto` (next starts at…) |
+| --- | --- | --- | --- |
+| `0-4` | 0 to 5 | 0 to 4 | 0 to 5 (5) |
+| `de 7 a 15` | 7 to 16 | 7 to 15 | 7 to 15 (15) |
+| `hasta 1 mes` | 0 to 2 months | 0 to 1 month | 0 to 1 month (1 month) |
+
+**Bars beyond the scale.** Month brackets per year of age are very long (a month's births times twelve) and would shrink every other census to fit them. `overflow: "mark"` keeps them out of the common scale: brackets under one year do not set it, and a bar that goes beyond is cut at the frame edge with an outward tip and its value written above it (contiguous ones share one tip and the largest value; each tooltip says it is off the scale). A bar beyond a fixed `xDomain` is always cut and marked the same way. The scale of the views does not change.
+
+`views: [{ id, label, data, compareData? }, …]` puts several pyramids in one SVG with one frame and one value scale. Each view draws its bars, side shares and unknown-age note in its own `.pv<i>` group. A spec-level `compareData` outline (say, the latest census) is drawn once, on top of every view; a `compareData` inside a view shows only in that view. Switching works as with maps: `data-view` on the root (`plotagents/views`), or `viewSelector` with a radio and no script. Each mark carries its own `data-tip`, and only the visible view can be hovered. Views cannot change the frame (`width`, `height`, `perYear`, `percent`, `xDomain`, `ageMax`, `sides`, `colors`, `format`…). Without `perYear`, every view must have the same brackets. In a `facet`, pyramids share their value scale (and with `perYear`, their age axis).
+
+```js
+plot({ type: 'pyramid', age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true,
+  compareData: rows2024, compareLabel: 'Censo 2024',
+  views: [{ id: 'c1895', label: '1895', data: rows1895 }, { id: 'c1930', label: '1930', data: rows1930 }, { id: 'c2024', label: '2024', data: rows2024 }],
+  viewSelector: '#piramide:has(input[value={id}]:checked)' });
+```
 
 ### `donut` · `pie`
 

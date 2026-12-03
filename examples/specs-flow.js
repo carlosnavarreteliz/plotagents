@@ -46,6 +46,19 @@ const under15 = (rows) => sumWhere(rows, (r) => lead(r.edad) < 15);
 const over65 = (rows) => sumWhere(rows, (r) => lead(r.edad) >= 65);
 const pct = (v, t) => String(Math.round((v / t) * 100));
 const ratio24 = over65(poblacion2024) / under15(poblacion2024);
+// 2002 en tramos decenales con «70 y más» abierto y una fila de edad ignorada:
+// como los censos antiguos, que agrupaban la edad de otro modo.
+const decenal = (rows) => {
+  const out = new Map();
+  for (const r of rows) {
+    const lo = lead(r.edad);
+    const age = lo >= 70 ? '70 y más' : `${Math.floor(lo / 10) * 10}-${Math.floor(lo / 10) * 10 + 9}`;
+    const k = age + '|' + r.sexo;
+    out.set(k, { edad: age, sexo: r.sexo, personas: (out.get(k)?.personas || 0) + r.personas });
+  }
+  return [...out.values(), { edad: 'Ignorada', sexo: 'Hombres', personas: 40 }, { edad: 'Ignorada', sexo: 'Mujeres', personas: 36 }];
+};
+const poblacion2002Decenal = decenal(poblacion2002);
 const fem80 = sumWhere(poblacion2024, (r) => r.edad === '80+' && r.sexo === 'Mujeres') / sumWhere(poblacion2024, (r) => r.edad === '80+' && r.sexo === 'Hombres');
 
 const tituloPiramide = ratio24 >= 1
@@ -103,6 +116,14 @@ export const flowGallery = [
     note: '`compare: 2002` dibuja el año anterior como un contorno escalonado sobre las barras: se ve dónde la base se angostó y dónde creció la cima.',
     noteEn: '`compare: 2002` draws the earlier year as a stepped outline over the bars, showing where the base narrowed and the top grew.',
     spec: { type: 'pyramid', title: `Los menores de 15 años pasaron de ${pct(under15(poblacion2002), tot02)}% a ${pct(under15(poblacion2024), tot24)}% de la población`, subtitle: 'Participación por sexo y tramo de edad, 2024 frente a 2002', source: SRC, data: poblacionAmbas, age: 'edad', sex: 'sexo', value: 'personas', compareField: 'año', compare: 2002, percent: true, compareLabel: '2002' },
+  },
+  {
+    id: 'piramide-vistas',
+    name: 'Pirámide censo a censo',
+    nameEn: 'Pyramid, census by census',
+    note: '`views` pone varias pirámides en un SVG con el mismo marco y la misma escala; el cambio de vista es CSS (`data-view` o `viewSelector` con un radio). Con `perYear: true` el eje es la edad en años: cada barra mide de alto lo que cubre su tramo y de largo su valor por año de edad, así tramos decenales y quinquenales se comparan. «70 y más» va rayado hasta `ageMax`; la edad ignorada va aparte, sin repartirse. El contorno de `compareData` queda encima de todas las vistas.',
+    noteEn: '`views` puts several pyramids in one SVG on the same frame and scale; switching is CSS (`data-view`, or `viewSelector` with a radio). With `perYear: true` the axis is age in years: each bar is as tall as its bracket and as long as its value per year of age, so decennial and quinquennial brackets compare. "70 y más" is hatched up to `ageMax`; unknown age is written apart, never spread. The `compareData` outline stays on top of every view.',
+    spec: { type: 'pyramid', title: 'La base de la pirámide se angostó entre 2002 y 2024', subtitle: 'Porcentaje de la población por año de edad; contorno: 2024', source: SRC, age: 'edad', sex: 'sexo', value: 'personas', percent: true, perYear: true, compareData: poblacion2024, compareLabel: '2024', views: [{ id: 'c2002', label: '2002 (tramos decenales)', data: poblacion2002Decenal }, { id: 'c2024', label: '2024', data: poblacion2024 }] },
   },
   {
     id: 'flujo-compra',
