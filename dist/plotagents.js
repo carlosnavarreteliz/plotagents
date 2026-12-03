@@ -176,6 +176,7 @@ __req("src/types/dendrogram.js");
 __req("src/types/dotplot.js");
 __req("src/types/rail.js");
 __req("src/types/ribbon.js");
+__req("src/types/dumbbell.js");
 
 __star.push(__req("src/base.js"));
 const __re0 = __req("src/base.js");
@@ -2316,7 +2317,7 @@ return { "niceStep": niceStep, "niceDomain": niceDomain, "linear": linear, "log"
 __def("src/infer.js", function () {
 const { fieldsOf, fieldKind } = __req("src/data.js");
 
-const TYPES = ['bar', 'column', 'count', 'line', 'area', 'scatter', 'bubble', 'treemap', 'sunburst', 'donut', 'pie', 'heatmap', 'sankey', 'kpi', 'hist', 'kde', 'ecdf', 'regplot', 'residplot', 'jointplot', 'box', 'violin', 'strip', 'swarm', 'point', 'radar', 'network', 'chord', 'pyramid', 'flowchart', 'gantt', 'wordcloud', 'choropleth', 'symbolmap', 'pointmap', 'table', 'corr', 'pairplot', 'spark', 'bump', 'waffle', 'dendrogram', 'dotplot', 'rail', 'ribbon'];
+const TYPES = ['bar', 'column', 'count', 'line', 'area', 'scatter', 'bubble', 'treemap', 'sunburst', 'donut', 'pie', 'heatmap', 'sankey', 'kpi', 'hist', 'kde', 'ecdf', 'regplot', 'residplot', 'jointplot', 'box', 'violin', 'strip', 'swarm', 'point', 'radar', 'network', 'chord', 'pyramid', 'flowchart', 'gantt', 'wordcloud', 'choropleth', 'symbolmap', 'pointmap', 'table', 'corr', 'pairplot', 'spark', 'bump', 'waffle', 'dendrogram', 'dotplot', 'rail', 'ribbon', 'dumbbell'];
 
 const ALIASES = {
   barplot: ['bar', { ci: true }], countplot: 'count', columns: 'column', lineplot: 'line', areaplot: 'area',
@@ -2339,7 +2340,7 @@ const ALIASES = {
   bumpchart: 'bump', 'bump-chart': 'bump', rank: 'bump', ranking: 'bump', slope: ['bump', { ends: 'first-last' }], slopegraph: ['bump', { ends: 'first-last' }], 'slope-chart': ['bump', { ends: 'first-last' }],
   'waffle-chart': 'waffle', squares: 'waffle', unitchart: 'waffle', 'unit-chart': 'waffle', cuadros: 'waffle',
   dendrograma: 'dendrogram', linkage: 'dendrogram', hclust: 'dendrogram', 'cluster-tree': 'dendrogram',
-  riel: 'rail', cinta: 'ribbon', cintas: 'ribbon', 'range-rail': 'rail', 'field-rail': 'rail',
+  riel: 'rail', cinta: 'ribbon', pesas: 'dumbbell', mancuerna: 'dumbbell', dumbell: 'dumbbell', 'dot-range': 'dumbbell', 'range-dot': 'dumbbell', 'connected-dot': 'dumbbell', cintas: 'ribbon', 'range-rail': 'rail', 'field-rail': 'rail',
   'dot-plot': 'dotplot', wilkinson: 'dotplot', 'dot-histogram': 'dotplot', 'puntos-apilados': 'dotplot',
   tree: 'treemap', stat: 'kpi', stats: 'kpi', number: 'kpi', heat: 'heatmap', flow: 'sankey',
 };
@@ -12204,6 +12205,172 @@ function ribbon(spec, theme) {
 
 return { "ribbon": ribbon };
 });
+__def("src/types/dumbbell.js", function () {
+var __star = [];
+const { registerRenderer } = __req("src/base.js");
+const { dumbbell } = __req("src/charts/dumbbell.js");
+
+registerRenderer('dumbbell', (s, t) => dumbbell(s, t));
+
+__star.push(__req("src/base.js"));
+const __re0 = __req("src/base.js");
+
+return Object.assign({}, ...__star, { "default": __re0["default"] });
+});
+__def("src/charts/dumbbell.js", function () {
+const { tipper } = __req("src/tooltip.js");
+const { el, g, text, tip } = __req("src/svg.js");
+const { measure, truncate } = __req("src/text.js");
+const { makeFormat } = __req("src/format.js");
+const { colorMap, readable } = __req("src/theme.js");
+const { niceDomain, linear } = __req("src/scale.js");
+const { ensureData, requireField, uniq, num, inferXY, PlotError } = __req("src/data.js");
+const { createFrame } = __req("src/frame.js");
+const { xLabels } = __req("src/axes.js");
+const { langOf } = __req("src/i18n.js");
+
+const F = Number.isFinite;
+
+function dumbbell(spec, theme) {
+  const locale = spec.locale || 'es';
+  const en = langOf(locale) === 'en';
+  const data = ensureData(spec);
+  const inf = inferXY(spec, data);
+  const x = spec.x ?? inf.x;
+  const y = (Array.isArray(spec.y) ? spec.y[0] : spec.y) ?? spec.value ?? inf.y;
+  const series = spec.series ?? spec.hue;
+  requireField(data, x, 'x');
+  requireField(data, y, 'y');
+  if (!series) throw new PlotError(en ? 'A dumbbell needs `series`: the two (or more) values joined in each row.' : 'Un dumbbell necesita `series`: los dos (o más) valores que se unen en cada fila.', 'series: "sex"');
+  requireField(data, series, 'series');
+
+  const keys = uniq(data.map((r) => String(r[series])));
+  let cats = uniq(data.map((r) => String(r[x])));
+  const val = new Map();
+  for (const r of data) {
+    const v = num(r[y]);
+    if (!F(v)) continue;
+    const k = String(r[x]) + '\u0000' + String(r[series]);
+    val.set(k, (val.get(k) ?? 0) + v);
+  }
+  const V = (c, s) => val.get(c + '\u0000' + s);
+  const valsOf = (c) => keys.map((s) => V(c, s)).filter(F);
+  const hiOf = (c) => (valsOf(c).length ? Math.max(...valsOf(c)) : -Infinity);
+  const gapOf = (c) => { const vs = valsOf(c); return vs.length > 1 ? Math.max(...vs) - Math.min(...vs) : -Infinity; };
+  const pos = new Map(cats.map((c, i) => [c, i]));
+  if (spec.sort === 'desc') cats = [...cats].sort((a, b) => hiOf(b) - hiOf(a) || pos.get(a) - pos.get(b));
+  else if (spec.sort === 'asc') cats = [...cats].sort((a, b) => hiOf(a) - hiOf(b) || pos.get(a) - pos.get(b));
+  else if (spec.sort === 'gap') cats = [...cats].sort((a, b) => gapOf(b) - gapOf(a) || pos.get(a) - pos.get(b));
+  else if (spec.sort === 'alpha') cats = [...cats].sort((a, b) => a.localeCompare(b, locale));
+
+  const all = [...val.values()];
+  if (!all.length) throw new PlotError(en ? `"${y}" has no values to plot.` : `"${y}" no tiene valores para dibujar.`, en ? 'Check the field name.' : 'Revisa el nombre del campo.');
+  const fmt = makeFormat(spec.format, locale, all);
+  const cmap = colorMap(keys, theme, spec.colors);
+  const hl = spec.highlight === undefined || spec.highlight === null ? null : new Set([].concat(spec.highlight).map(String));
+  const on = (c) => !hl || hl.has(c);
+  const missing = spec.missingLabel ?? (en ? 'no data' : 'sin dato');
+
+  const first = keys[0], last = keys[keys.length - 1];
+  const diffOn = !!spec.diff && keys.length > 1;
+  const diffOf = (c) => { const a = V(c, first), b = V(c, last); return F(a) && F(b) ? b - a : null; };
+  const signed = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d));
+  const diffHead = typeof spec.diff === 'string' ? spec.diff : null;
+
+  const legend = keys.length > 1 && spec.legend !== false ? keys.map((k) => ({ label: k, color: cmap.get(k), shape: 'circle' })) : [];
+  const frame = createFrame(spec, theme, { height: 120 + cats.length * 30 });
+  const narrow = frame.width < 520;
+  const area = frame.layout(legend);
+  const fs = narrow ? 11.5 : 12;
+  const vfs = narrow ? 11 : 11.5;
+  const showLabels = spec.labels !== false;
+  const catW = Math.min(area.w * (narrow ? 0.26 : 0.24), Math.max(...cats.map((c) => measure(c, fs, 500)))) + 12;
+  const labW = showLabels ? Math.max(...all.map((v) => measure(fmt(v), vfs, 600))) + 8 : 4;
+  const diffW = diffOn ? Math.max(0, ...cats.map((c) => (diffOf(c) === null ? 0 : measure(signed(diffOf(c)), vfs, 600)))) + 14 : 0;
+  const r = Number.isFinite(+spec.dotRadius) && +spec.dotRadius > 0 ? +spec.dotRadius : narrow ? 5 : 6;
+  const head = diffHead ? 16 : 0;
+  const axisH = 24;
+  const inner = { x: area.x + catW + labW + r, y: area.y + head + 4, w: 0, h: 0 };
+  inner.w = Math.max(40, area.w - catW - 2 * labW - 2 * r - diffW);
+  const rowH = spec.height === undefined ? (narrow ? 28 : 30) : Math.max(2 * r + 4, (area.h - head - 4 - axisH) / Math.max(1, cats.length));
+  inner.h = rowH * cats.length;
+  if (spec.height === undefined) frame.setHeight(inner.y + inner.h + axisH + frame.chrome);
+
+  let d0 = Math.min(...all), d1 = Math.max(...all);
+  if (spec.zero === true) { d0 = Math.min(0, d0); d1 = Math.max(0, d1); }
+  const fixed = Array.isArray(spec.xDomain) && spec.xDomain.length === 2 && spec.xDomain.every((v) => F(num(v))) ? spec.xDomain.map(num) : null;
+  const nd = niceDomain(fixed ? fixed[0] : d0, fixed ? fixed[1] : d1, Math.max(4, Math.round(inner.w / (narrow ? 45 : 80))));
+  const lo = fixed ? fixed[0] : nd.min, hi = fixed ? fixed[1] : nd.max;
+  const t0 = Math.ceil(lo / nd.step - 1e-9) * nd.step;
+  const sx = linear(lo, hi, inner.x, inner.x + inner.w);
+  const px = (v) => sx(Math.max(lo, Math.min(hi, v)));
+
+  const body = [];
+  const tks = [];
+  for (let t = t0; t <= hi + nd.step * 1e-6; t += nd.step) tks.push(+t.toFixed(10));
+  const tf = fmt.tick ? fmt.tick(nd.step, tks) : fmt;
+  for (const t of tks) {
+    const gx = Math.round(sx(t)) + 0.5;
+    body.push(el('line', { x1: gx, x2: gx, y1: inner.y - 2, y2: inner.y + inner.h, stroke: theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
+  }
+  body.push(xLabels(tks.map((t) => ({ pos: sx(t), label: tf(t) })), inner, theme, { y: inner.y + inner.h + 16 }));
+  if (diffHead) body.push(text(area.x + area.w, area.y + 11, diffHead, { fill: theme.muted, fontSize: 10.5, fontWeight: 500, textAnchor: 'end' }));
+
+  const TT = tipper(spec, data, locale);
+  const lineW = Math.max(2, Math.round(r * 0.6));
+  cats.forEach((c, i) => {
+    const cy = inner.y + rowH * (i + 0.5);
+    const lit = on(c);
+    const ink = lit ? theme.ink : theme.muted;
+    const parts = [];
+    const pts = keys.map((s) => ({ s, v: V(c, s) })).filter((p) => F(p.v));
+    const rowsOfC = data.filter((d) => String(d[x]) === c);
+    const summary = [
+      ...pts.map((p) => `${p.s}: ${fmt(p.v)}`),
+      diffOn && diffOf(c) !== null ? `${diffHead ?? (en ? 'Difference' : 'Diferencia')}: ${signed(diffOf(c))}` : '',
+    ];
+    parts.push(el('rect', { x: area.x, y: cy - rowH / 2, width: area.w, height: rowH, fill: 'transparent', class: 'pa-db-hit', 'data-tip': pts.length ? tip(c, ...summary.filter(Boolean)) : tip(c, missing) }));
+    parts.push(text(area.x + catW - 10, cy + fs * 0.36, truncate(c, catW - 10, fs, 500), { fill: ink, fontSize: fs, fontWeight: 500, textAnchor: 'end' }));
+    if (!pts.length) {
+      parts.push(text(inner.x, cy + vfs * 0.36, missing, { fill: theme.muted, fontSize: vfs, fontStyle: 'italic' }));
+      body.push(g({ class: 'pa-db-row', 'data-key': c }, parts));
+      return;
+    }
+    const vs = pts.map((p) => p.v);
+    const vMin = Math.min(...vs), vMax = Math.max(...vs);
+    if (pts.length > 1) {
+      parts.push(el('line', { x1: px(vMin), x2: px(vMax), y1: cy, y2: cy, stroke: lit ? theme.axis : theme.grid, strokeWidth: lineW, strokeLinecap: 'round' }));
+    }
+    for (const p of pts) {
+      const col = lit ? cmap.get(p.s) : theme.dim;
+      const t = TT(rowsOfC.filter((d) => String(d[series]) === p.s), `${c} · ${p.s}`, fmt(p.v));
+      parts.push(g({ class: 'pa-m', 'data-tip': t, 'data-color': cmap.get(p.s) }, [
+        el('circle', { cx: px(p.v), cy, r: r + 3, fill: 'transparent' }),
+        el('circle', { cx: px(p.v), cy, r, fill: col, stroke: theme.surface, strokeWidth: 1.5 }),
+      ]));
+    }
+    if (showLabels) {
+      const lowP = pts.find((p) => p.v === vMin), highP = [...pts].reverse().find((p) => p.v === vMax);
+      const lab = (p, x0, anchor) => text(x0, cy + vfs * 0.36, fmt(p.v), { fill: lit ? readable(cmap.get(p.s), theme) : theme.muted, fontSize: vfs, fontWeight: 600, textAnchor: anchor });
+      if (pts.length > 1 && vMin !== vMax) parts.push(lab(lowP, px(vMin) - r - 5, 'end'));
+      parts.push(lab(highP, px(vMax) + r + 5, 'start'));
+    }
+    if (diffOn && diffOf(c) !== null) {
+      parts.push(text(area.x + area.w, cy + vfs * 0.36, signed(diffOf(c)), { fill: lit ? theme.ink : theme.muted, fontSize: vfs, fontWeight: 600, textAnchor: 'end' }));
+    }
+    body.push(g({ class: 'pa-db-row', 'data-key': c }, parts));
+  });
+
+  const withGap = cats.filter((c) => valsOf(c).length > 1);
+  const big = [...withGap].sort((a, b) => gapOf(b) - gapOf(a) || pos.get(a) - pos.get(b))[0];
+  const desc = en
+    ? `Dumbbell of ${cats.length} rows comparing ${keys.join(', ')}.` + (big ? ` Widest gap: ${big}, ${fmt(gapOf(big))}.` : '')
+    : `Dumbbell de ${cats.length} filas que compara ${keys.join(', ')}.` + (big ? ` Mayor distancia: ${big}, ${fmt(gapOf(big))}.` : '');
+  return frame.finish(body, { desc, type: 'dumbbell' });
+}
+
+return { "dumbbell": dumbbell };
+});
 __def("src/palette.js", function () {
 const { parseRgb } = __req("src/rgb.js");
 
@@ -16525,7 +16692,7 @@ const schema = {
       type: 'string',
       enum: [...new Set(['auto', ...TYPES, 'pointmap', ...Object.keys(ALIASES)])],
       description:
-        'Compare: bar, count. Time: line, area. Schedules: gantt. Relationships: scatter, bubble, regplot, residplot, jointplot, radar, corr (correlation matrix; clustermap), pairplot (scatter-plot matrix). Distributions (seaborn): hist, kde, ecdf, box, violin, strip, swarm, point. Part-to-whole: treemap, sunburst, donut, pie. Other: heatmap, sankey, kpi, spark (a sparkline for a table cell), rail (one row of a distribution for a table cell: min–max, a band, the median, the value and reference ticks), network, chord, pyramid, flowchart, wordcloud. Maps: choropleth, symbolmap, pointmap (lat/lon dots over a tile basemap). seaborn names are accepted (barplot, countplot, histplot, kdeplot, boxplot, violinplot, lmplot…). "auto" (default) picks from the data.',
+        'Compare: bar, count, dumbbell (two or more values per row joined by a line: men and women, before and after). Time: line, area. Schedules: gantt. Relationships: scatter, bubble, regplot, residplot, jointplot, radar, corr (correlation matrix; clustermap), pairplot (scatter-plot matrix). Distributions (seaborn): hist, kde, ecdf, box, violin, strip, swarm, point. Part-to-whole: treemap, sunburst, donut, pie. Other: heatmap, sankey, kpi, spark (a sparkline for a table cell), rail (one row of a distribution for a table cell: min–max, a band, the median, the value and reference ticks), network, chord, pyramid, flowchart, wordcloud. Maps: choropleth, symbolmap, pointmap (lat/lon dots over a tile basemap). seaborn names are accepted (barplot, countplot, histplot, kdeplot, boxplot, violinplot, lmplot…). "auto" (default) picks from the data.',
     },
     data: {
       description: 'Array of rows, e.g. [{ "region": "Biobío", "sales": 1240 }]. For kpi it can be omitted in favor of `items`.',
@@ -16594,7 +16761,7 @@ const schema = {
     criticalColor: { type: 'string', description: 'gantt: color of the critical path.' },
     weekends: bool('gantt: shade weekends on day plans of up to 120 days (default true).'),
     todayColor: { type: 'string', description: 'gantt: color of the "today" line.' },
-    sort: { type: 'string', enum: ['desc', 'asc', 'none', 'alpha', 'start'], description: 'bar: category order (desc by default unless the categories are time). gantt: "start" orders tasks by start date. donut/chord: "none" keeps the data order.' },
+    sort: { type: 'string', enum: ['desc', 'asc', 'none', 'alpha', 'start', 'gap'], description: 'dumbbell: data order by default; "desc"/"asc" by the highest value of each row, "gap" by the distance between its ends. bar: category order (desc by default unless the categories are time). gantt: "start" orders tasks by start date. donut/chord: "none" keeps the data order.' },
 
     geo: { description: 'choropleth/symbolmap: "chile" (16 regions, default), "usa" (50 states + DC, Albers with Alaska/Hawaii insets; Puerto Rico when it has data), "world" (countries; matched by ISO-2, ISO-3 or name), a name registered with registerGeo(), or YOUR OWN geometry: a GeoJSON FeatureCollection, Feature, list of Features or bare geometry, a TopoJSON Topology, or geometry already projected at build time: { paths: { id: "M…Z" | { d, at: [x, y] } }, points?: { id: [x, y] }, names?: { id: name } } (SVG path strings in pixels, y down; no projection is applied, `orientation`/`rotate` still turn it). Polygons are filled, LineStrings stroked and Points drawn as dots. In the browser, render() also accepts a URL to a .geojson/.topojson file.', anyOf: [{ type: 'string' }, { type: 'object' }, { type: 'array', items: { type: 'object' } }] },
     geoObject: field('TopoJSON: name of the object inside `objects` to draw (default: the first one).'),
@@ -16719,6 +16886,7 @@ const schema = {
     bin: number('dotplot: bin width in units of `x` (or `bins` for a count).'),
     ticks: { type: 'array', description: 'dotplot: your own axis ticks, [[value, label], …] (e.g. income brackets), instead of the automatic ones.', items: { anyOf: [{ type: 'number' }, { type: 'array' }] } },
     dotSize: number('dotplot: largest dot diameter in px (default 14).'),
+    diff: { anyOf: [{ type: 'boolean' }, { type: 'string' }], description: 'dumbbell: write at the end of each row the last series minus the first, signed ("+7,0"). A string also heads that column and names the line in the tooltip (e.g. "Women − men").' },
     row: field('ribbon: the field naming the row each part belongs to (default "row").'),
     rows: { type: 'array', description: 'ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.', items: { type: 'object', properties: { id: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' }, note: { type: 'string' }, href: { type: 'string' } } } },
     breaks: { type: 'array', description: 'ribbon: a dashed line with its text before a row, [{ before: rowId, label }] (an event between two counts).', items: { type: 'object', properties: { before: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' } } } },
@@ -16781,11 +16949,11 @@ const schema = {
 
     xScale: { type: 'string', enum: ['linear', 'log'] },
     yScale: { type: 'string', enum: ['linear', 'log'] },
-    xDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed x domain [min, max].' },
+    xDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed x domain [min, max]. dumbbell: the value axis.' },
     yDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed value-axis domain [min, max].' },
     valueDomain: numPair('box/violin/strip/swarm/point/radar: fixed value-axis domain [min, max] whatever the orientation.'),
     orient: { type: 'string', enum: ['v', 'h'], description: 'box/violin/strip/swarm/point: "v" vertical or "h" horizontal (same as `horizontal`).' },
-    zero: { type: 'boolean', description: 'line: force (or prevent) a y axis starting at zero.' },
+    zero: { type: 'boolean', description: 'line: force (or prevent) a y axis starting at zero. dumbbell: true puts 0 on the value axis.' },
     xLabel: { type: 'string', description: 'x-axis title.' },
     yLabel: { type: 'string', description: 'y-axis title (drawn horizontally above the axis).' },
     format: formatSpec('Value format: "number" | "compact" | "percent" | "currency" | "integer", or { type, prefix, suffix, decimals (0–20), currency }.'),

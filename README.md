@@ -53,7 +53,7 @@ Agents are good at data and bad at charts: dual axes, 12-slice pies, titles that
 
 | Purpose | `type` (aliases) |
 |---|---|
-| Compare categories | `bar` (`barplot` with confidence intervals), `count` (`countplot`) |
+| Compare categories | `bar` (`barplot` with confidence intervals), `count` (`countplot`), `dumbbell` (two values per row joined by a line) |
 | Change over time | `line` (`lineplot`, `ci` for a confidence band), `area`, `spark` (a sparkline for a table cell), `bump` (rank over time; `slope` for first vs last) |
 | Relationships | `scatter`, `bubble`, `regplot` (`lmplot`), `residplot`, `jointplot`, `corr` (correlation matrix; `clustermap` with a dendrogram), `pairplot` (`splom`), `dendrogram` (a tree you already computed, cut into colored groups) |
 | Profiles | `radar` (`spider`) |

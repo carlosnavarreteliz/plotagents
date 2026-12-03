@@ -135,6 +135,26 @@ plot({ type: 'rail', data: [row], value: 'chile', min: 'lo', max: 'hi', band: ['
 | `format`, `dotRadius`, `tooltip`, `title` | A format (a function from JS), the dot size, extra tooltip fields (`tooltip: { omit: ["Scale"] }` drops one default line by name), and the tooltip heading (also the `<title>`). Without a `title` the first line ("Value: 12.3") comes first in `data-tip`, so a host that reads `data-tip` as "heading\nlines" (like PuroChile's `Tip`) shows it as the heading. |
 | `bare` | The light SVG for a page that repeats the rail in every row: ~0.7 KB with its tooltip instead of ~2 KB. See [Light marks](themes.md#light-marks-bare). |
 
+### `dumbbell` (`pesas`, `dot-range`, `connected-dot`)
+
+Two or more values of the same row joined by a line: one row per category (`x`), one dot per `series` on a horizontal value axis, and a line from the lowest to the highest. It reads both the level of each row and the distance between its series (men and women, before and after) without implying anything between rows: no line runs from one row to the next. Each end carries its figure, the lowest on the left and the highest on the right.
+
+```js
+plot({ type: 'dumbbell', data, x: 'year', y: 'years', series: 'sex',
+  xDomain: [0, 80], diff: 'Women − men', format: { decimals: 1 } });
+```
+
+| Option | Meaning |
+|---|---|
+| `sort` | Data order by default (years stay years); `"desc"` / `"asc"` by the highest value of the row, `"gap"` by the distance between its ends, `"alpha"`. |
+| `diff` | `true` writes at the end of each row the last series minus the first, signed (`+7.0`); a string also heads that column and names the line in the row's tooltip. |
+| `xDomain`, `zero` | The value axis: `[from, to]`, or `zero: true` to include 0 (a level that doubled reads as doubled). |
+| `labels` | `false` drops the figures at the ends (the tooltip keeps them). |
+| `dotRadius` | Dot radius in px (6; 5 on a phone). |
+| `highlight` | A row (or list) keeps its colors; the rest are muted. |
+| `missingLabel` | What a row without any value says (`"sin dato"` / `"no data"`); it is never drawn as 0. A row with one value gets its dot and no line. |
+| `colors`, `legend`, `tooltip`, `format` | As in every chart. Each dot is a mark with its own tooltip (over its row of `data`); the whole row is another, listing every series and the difference. |
+
 ### `bump` (`rank`, `ranking`) · `slope` (`slopegraph`)
 
 Who passed whom: `x` period, `y` value (ranked per period, largest first) or `rank` with ranks you already have, and `series`. The y axis is the rank, 1 on top. Names go on both ends (rank + name on the left; on phones, the rank alone), and a ▲/▼ at the right end says how many places each series moved. Ties break by name, so the drawing is deterministic.

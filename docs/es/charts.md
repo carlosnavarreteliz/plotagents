@@ -135,6 +135,26 @@ plot({ type: 'rail', data: [fila], value: 'chile', min: 'lo', max: 'hi', band: [
 | `format`, `dotRadius`, `tooltip`, `title` | Un formato (una función desde JS), el tamaño del punto, campos extra del tooltip (`tooltip: { omit: ["Escala"] }` quita una línea de las de siempre por su nombre) y su encabezado (también el `<title>`). Sin `title`, la primera línea («Valor: 12,3») va primera en el `data-tip`, y un anfitrión que lee el `data-tip` como «encabezado\nlíneas» (como el `Tip` de PuroChile) la muestra de encabezado. |
 | `bare` | El SVG liviano para una página que repite el riel en cada fila: ~0,7 KB con su tooltip en vez de ~2 KB. Ver [Marcas livianas](themes.md#marcas-livianas-bare). |
 
+### `dumbbell` (`pesas`, `dot-range`, `connected-dot`)
+
+Dos o más valores de una misma fila unidos por una línea: una fila por categoría (`x`), un punto por `series` sobre un eje de valores horizontal y una línea del menor al mayor. Se lee a la vez el nivel de cada fila y la distancia entre sus series (hombres y mujeres, antes y después), sin sugerir nada entre filas: ninguna línea va de una fila a la siguiente. Cada punta lleva su cifra, la menor a la izquierda y la mayor a la derecha.
+
+```js
+plot({ type: 'dumbbell', data, x: 'año', y: 'años', series: 'sexo',
+  xDomain: [0, 80], diff: 'Mujeres − hombres', format: { decimals: 1 } });
+```
+
+| Opción | Significado |
+|---|---|
+| `sort` | El orden de los datos por defecto (los años siguen siendo años); `"desc"` / `"asc"` por el mayor valor de la fila, `"gap"` por la distancia entre sus puntas, `"alpha"`. |
+| `diff` | `true` escribe al final de cada fila la última serie menos la primera, con signo (`+7,0`); un texto además encabeza esa columna y nombra la línea en el tooltip de la fila. |
+| `xDomain`, `zero` | El eje de valores: `[desde, hasta]`, o `zero: true` para incluir el 0 (un nivel que se duplicó se lee duplicado). |
+| `labels` | `false` quita las cifras de las puntas (el tooltip las conserva). |
+| `dotRadius` | Radio del punto en px (6; 5 en el teléfono). |
+| `highlight` | Una fila (o lista) conserva sus colores; el resto se aclara. |
+| `missingLabel` | Lo que dice una fila sin ningún valor (`"sin dato"` / `"no data"`); nunca se dibuja como 0. Una fila con un solo valor lleva su punto y ninguna línea. |
+| `colors`, `legend`, `tooltip`, `format` | Como en todo gráfico. Cada punto es una marca con su propio tooltip (sobre su fila de `data`); la fila entera es otra, con cada serie y la diferencia. |
+
 ### `bump` (`rank`, `ranking`) · `slope` (`slopegraph`)
 
 Quién pasó a quién: `x` periodo, `y` valor (ordenado en cada periodo, el mayor primero) o `rank` con puestos ya calculados, y `series`. El eje y es el puesto, el 1 arriba. Los nombres van en ambos extremos (puesto y nombre a la izquierda; en teléfono, sólo el puesto), y un ▲/▼ al final dice cuántos puestos se movió cada serie. Los empates se rompen por nombre: el dibujo es determinista.
