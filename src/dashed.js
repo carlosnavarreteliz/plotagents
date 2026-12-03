@@ -12,7 +12,7 @@
 //   dashedFrom: "2025"                  → desde ese x en adelante (líneas, áreas y columnas)
 //   dashedLabel: "Estimación"           → entrada de leyenda y línea en el tooltip
 import { el } from './svg.js';
-import { isHex, isRgbFn } from './rgb.js';
+import { isMixable as mixable } from './rgb.js';
 import { ramp, readable } from './theme.js';
 import { esEn as T } from './i18n.js';
 
@@ -52,10 +52,9 @@ export function fromTest(spec, toNum) {
   return Number.isFinite(t) ? (x) => Number.isFinite(x) && x >= t : null;
 }
 
-// Un color que se puede mezclar: hex o rgb()/rgba(). Tiene que aceptar los
-// dos: plotWithVars dibuja una vez con el respaldo (hex) y otra con una sonda
-// rgba(), y el dibujo de ambas debe ser el mismo salvo en los colores.
-const mixable = (c) => isHex(String(c ?? '').trim()) || isRgbFn(c);
+// `mixable` (isMixable de rgb.js) acepta hex y rgb()/rgba(): plotWithVars
+// dibuja una vez con el respaldo (hex) y otra con una sonda rgba(), y el
+// dibujo de ambas debe ser el mismo salvo en los colores.
 
 /**
  * Fábrica de rellenos rayados, uno por color. `fill(c)` da el url(#…) y

@@ -21,17 +21,15 @@
 // no, se lanza un error en vez de mezclar dos dibujos distintos.
 
 import { PlotError } from './data.js';
+import { COLOR_TOKEN as COLOR, COLOR_OR_VAR, fnv as hash, isMixable, parseRgb } from './rgb.js';
 
-// Colores como aparecen en la salida: hex, rgb()/rgba(), hsl()/hsla().
-const COLOR = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
 // Atributos de presentación: una propiedad CSS del mismo nombre puede pisarlos.
 const PRESENTATION = new Set(['fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'color']);
 // Claves del parche que no son del spec.
 const OWN = new Set(['when', 'name']);
 
-// Con `bare`, un `var(--x, respaldo)` entero es un solo color: dos pieles
-// pueden nombrar variables distintas en el mismo lugar.
-const COLOR_OR_VAR = new RegExp(`var\\(\\s*--[\\w-]+\\s*,\\s*(?:${COLOR.source})\\s*\\)|${COLOR.source}`, 'g');
+// Con `bare`, un `var(--x, respaldo)` entero es un solo color (COLOR_OR_VAR):
+// dos pieles pueden nombrar variables distintas en el mismo lugar.
 
 /** Parte un SVG en [texto, color, texto, color, …, texto]. */
 function tokens(svg, re = COLOR) {
@@ -224,15 +222,7 @@ function rewriteTag(tag, items, bare) {
 const VAR = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.+?))?\s*\)$/;
 const NOT_STYLE = new Set(['data', 'compareData', 'geo', 'layers', 'markers']);
 
-function rgbOf(c) {
-  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
-  if (h) {
-    const x = h[1].length === 3 ? h[1].replace(/./g, (d) => d + d) : h[1];
-    return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
-  }
-  const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(c);
-  return m ? [+m[1], +m[2], +m[3]] : null;
-}
+const rgbOf = (c) => (isMixable(c) ? parseRgb(c) : null);
 
 /** Las variables de color del spec: expresión → { name, fallback, probe }. */
 export function cssVars(spec) {
@@ -294,12 +284,6 @@ export function plotWithVars(spec, map, draw, bare = false) {
   return rewrite(a, pa, at, bare);
 }
 
-/** Un hash corto y estable (para el nombre de la clase de la piel). */
-function hash(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  return (h >>> 0).toString(36);
-}
 
 /** El spec de una piel: el spec sin `skins`, con el parche encima (theme se fusiona). */
 export function skinSpec(spec, patch) {

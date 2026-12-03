@@ -6,6 +6,7 @@ import { FONT, FONT_CSS } from './theme.js';
 import { ctx } from './context.js';
 import { words } from './i18n.js';
 import { blank } from './data.js';
+import { COLOR_OR_VAR, fnv } from './rgb.js';
 
 export const SIZES = {
   title: 22,
@@ -352,8 +353,6 @@ export function hash(s) {
 
 /** Lo que resolveIds() reemplaza por la huella (un carácter de uso privado). */
 export const ID_MARK = '\uE000';
-// Un color, o una variable con su respaldo (como los separa src/skins.js).
-const ID_COLOR = /var\(\s*--[\w-]+\s*,\s*(?:#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\))\s*\)|#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
 
 /**
  * Id interno de un gráfico: `<idPrefix>-<kind>` si el spec trae `idPrefix`;
@@ -369,8 +368,6 @@ export function chartId(spec, kind) {
 /** Cambia cada ID_MARK de un SVG terminado por la huella de su contenido sin colores. */
 export function resolveIds(svg) {
   if (typeof svg !== 'string' || svg.indexOf(ID_MARK) < 0) return svg;
-  const s = svg.replace(ID_COLOR, '');
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return svg.split(ID_MARK).join((h >>> 0).toString(36));
+  // Sin colores (ni variables con su respaldo, como los separa skins.js).
+  return svg.split(ID_MARK).join(fnv(svg.replace(COLOR_OR_VAR, '')));
 }

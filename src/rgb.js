@@ -27,6 +27,22 @@ export const isHex = (c) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c ?? '')
 /** ¿Es un `rgb(r, g, b)` / `rgba(…)` que parseRgb sabe leer? */
 export const isRgbFn = (c) => RGB_FN.test(String(c ?? '').trim());
 
+/** ¿Un color que se puede mezclar y medir (hex o rgb())? */
+export const isMixable = (c) => isHex(String(c ?? '').trim()) || isRgbFn(c);
+
+// Colores como aparecen en un SVG terminado: hex, rgb()/rgba(), hsl()/hsla()
+// (las pieles los reemplazan; las huellas de los ids los ignoran).
+export const COLOR_TOKEN = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
+/** Lo mismo, y un `var(--x, respaldo)` entero como un solo color. */
+export const COLOR_OR_VAR = new RegExp(`var\\(\\s*--[\\w-]+\\s*,\\s*(?:${COLOR_TOKEN.source})\\s*\\)|${COLOR_TOKEN.source}`, 'g');
+
+/** Hash FNV-1a de 32 bits en base 36: corto y estable (clases e ids). */
+export function fnv(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
 // ── Matemática de color compartida (theme, palette, colorscales) ───────────
 /** Canal sRGB 0–255 → lineal 0–1. */
 export const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
