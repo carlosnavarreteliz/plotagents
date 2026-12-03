@@ -7,13 +7,13 @@
 // línea guía. En el navegador: zoom con clic, rueda (+ Ctrl/⌘) o pellizco.
 import { tipper } from '../tooltip.js';
 import { binnedScale } from '../colorscales.js';
-import { el, g, text, linkWrap, hitsAny } from '../svg.js';
+import { el, g, text, linkWrap, hitsAny, r1 } from '../svg.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat } from '../format.js';
 import { ramp, textOn, colorMap, themeFor, halo, isColor } from '../theme.js';
 import { resolve } from '../base.js';
 import { ensureData, requireField, num, fieldsOf, fieldKind, humanize, aggregate, PlotError, push } from '../data.js';
-import { createFrame, hash, domId, chartId } from '../frame.js';
+import { createFrame, hash, idBase, chartId } from '../frame.js';
 import { quantile } from '../stats.js';
 import { getGeo } from '../geo/registry.js';
 import { ISO2, microstateFeatures } from '../geo/iso.js';
@@ -461,7 +461,6 @@ function drawLinks(L, proj, theme, fmt0, locale, paint) {
     return [c.x, c.y];
   };
   const maxV = Math.max(...L.items.map((i) => i.v), 1e-9);
-  const f1 = (v) => Math.round(v * 10) / 10;
   const out = [];
   const dots = new Map(); // extremo → [x, y, color]: un punto por lugar
   const sums = new Map(); // extremo → suma de las líneas que llegan a él
@@ -478,7 +477,7 @@ function drawLinks(L, proj, theme, fmt0, locale, paint) {
     const sw = L.valF ? Math.max(L.width[0], L.width[1] * (L.widthScale === 'sqrt' ? Math.sqrt(t) : t)) : L.width[0] + 0.75;
     const c = (L.colorF && it.row[L.colorF]) || L.color;
     const tip = `${it.a.name} → ${it.b.name}` + (L.valF ? `\n${fmt(it.v)}` : '');
-    out.push(el('path', { class: 'pa-m pa-link', d: `M${f1(x0)},${f1(y0)}Q${f1(mx)},${f1(my)} ${f1(x1)},${f1(y1)}`, fill: 'none', stroke: c, strokeWidth: Math.round(sw * 100) / 100, strokeLinecap: 'round', strokeOpacity: L.opacity, 'data-tip': tip, 'data-color': c, 'data-key': `${it.a.key}→${it.b.key}`, 'data-from': it.a.key, 'data-to': it.b.key }));
+    out.push(el('path', { class: 'pa-m pa-link', d: `M${r1(x0)},${r1(y0)}Q${r1(mx)},${r1(my)} ${r1(x1)},${r1(y1)}`, fill: 'none', stroke: c, strokeWidth: Math.round(sw * 100) / 100, strokeLinecap: 'round', strokeOpacity: L.opacity, 'data-tip': tip, 'data-color': c, 'data-key': `${it.a.key}→${it.b.key}`, 'data-from': it.a.key, 'data-to': it.b.key }));
     if (E) for (const [e, x, y] of [[it.a, x0, y0], [it.b, x1, y1]]) {
       if (skipEnd(e)) continue;
       if (!dots.has(e.key)) dots.set(e.key, [x, y, c]);
@@ -497,7 +496,7 @@ function drawLinks(L, proj, theme, fmt0, locale, paint) {
       list = list.sort((p, q) => q.r - p.r || (p.k < q.k ? -1 : 1));
     }
     const P = paint.plan(list.map((d) => (d.c = dotColorOk(d.c) ? d.c : L.color)));
-    endDots = g({ class: 'pa-link-ends' + (P.group.class ? ' ' + P.group.class : ''), fill: P.group.fill, stroke: theme.surface, strokeWidth: 1, 'pointer-events': 'none' }, list.map((d) => el('circle', { class: P.cls(d.c), cx: f1(d.x), cy: f1(d.y), r: d.r, 'data-key': d.k })));
+    endDots = g({ class: 'pa-link-ends' + (P.group.class ? ' ' + P.group.class : ''), fill: P.group.fill, stroke: theme.surface, strokeWidth: 1, 'pointer-events': 'none' }, list.map((d) => el('circle', { class: P.cls(d.c), cx: r1(d.x), cy: r1(d.y), r: d.r, 'data-key': d.k })));
   }
   return g({ class: 'pa-links' }, endDots ? [...out, endDots] : out);
 }
@@ -1042,17 +1041,16 @@ function drawEdgeLabels(E, m, proj, box, area, theme, locale) {
     const a = Math.max(lo, Math.min(hi - w, u - w / 2));
     const free = it.label && shown < E.max && !taken.some(([p0, p1]) => a < p1 + 6 && a + w > p0 - 6);
     if (free) { taken.push([a, a + w]); shown++; }
-    const f1 = (x) => Math.round(x * 10) / 10;
     let tick, label;
     if (E.across) {
       const y0 = E.side === 'bottom' ? box[3] + 2 : box[1] - 2, d = E.side === 'bottom' ? 1 : -1;
-      tick = el('line', { x1: f1(u), x2: f1(u), y1: f1(y0), y2: f1(y0 + 6 * d), stroke: theme.axis });
+      tick = el('line', { x1: r1(u), x2: r1(u), y1: r1(y0), y2: r1(y0 + 6 * d), stroke: theme.axis });
       const tx = Math.max(lo + w / 2, Math.min(hi - w / 2, u));
-      label = it.label ? text(f1(tx), f1(E.side === 'bottom' ? y0 + 17 : y0 - 9), it.label, { textAnchor: 'middle', display: free ? null : 'none' }) : '';
+      label = it.label ? text(r1(tx), r1(E.side === 'bottom' ? y0 + 17 : y0 - 9), it.label, { textAnchor: 'middle', display: free ? null : 'none' }) : '';
     } else {
       const x0 = E.side === 'right' ? box[2] + 2 : box[0] - 2, d = E.side === 'right' ? 1 : -1;
-      tick = el('line', { x1: f1(x0), x2: f1(x0 + 6 * d), y1: f1(u), y2: f1(u), stroke: theme.axis });
-      label = it.label ? text(f1(x0 + 9 * d), f1(u + EDGE_FS * 0.36), it.label, { textAnchor: E.side === 'right' ? 'start' : 'end', display: free ? null : 'none' }) : '';
+      tick = el('line', { x1: r1(x0), x2: r1(x0 + 6 * d), y1: r1(u), y2: r1(u), stroke: theme.axis });
+      label = it.label ? text(r1(x0 + 9 * d), r1(u + EDGE_FS * 0.36), it.label, { textAnchor: E.side === 'right' ? 'start' : 'end', display: free ? null : 'none' }) : '';
     }
     out.push(g({ class: free || !it.label ? 'pa-edge' : 'pa-edge pa-edge-off', 'data-key': it.key === null || it.key === undefined ? null : String(it.key) }, [E.ticks ? tick : '', label]));
   }
@@ -1082,7 +1080,8 @@ function fitPadding(spec, locale) {
  * mapa con otros y tienen que dar el mismo id.
  */
 function mapId(spec, kind, W, m, views) {
-  if (spec.idPrefix !== undefined && spec.idPrefix !== null && spec.idPrefix !== '') return domId(spec.idPrefix) + '-map';
+  const base = idBase(spec);
+  if (base) return base + '-map';
   // Cada región por su código (no por cómo la nombran los datos: "CL" y "CHL" son el mismo mapa).
   const vals = [];
   for (const f of m.features) if (m.values.has(f)) vals.push(normKey(f.properties?.code ?? f.properties?.iso3 ?? nameOf(f, 'es')) + '=' + m.values.get(f));

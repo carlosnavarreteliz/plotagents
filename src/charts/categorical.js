@@ -2,12 +2,12 @@
 // puntos con dispersión (strip), enjambre (swarm) y estimación con
 // intervalo (point). Categorías en un eje, valores numéricos en el otro;
 // `hue` (alias de `series`) separa grupos por color.
-import { el, g, text, tip, dotLayer, polyline } from '../svg.js';
+import { el, g, text, tip, dotLayer, polyline, r1 } from '../svg.js';
 import { measure, truncate } from '../text.js';
 import { makeFormat } from '../format.js';
 import { niceDomain, niceStep, linear, log, logDomain, band } from '../scale.js';
 import { colorMap, readable } from '../theme.js';
-import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, PlotError, highlightSet, push } from '../data.js';
+import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, PlotError, highlightSet, push, colorField } from '../data.js';
 import { gridX, xLabels, yAxisMargin, yAxisTop, yGrid, yTickLabels, refLinesY, refLinesX, groupRuns, groupBandX, groupBandY, groupBandWidth, GROUP_BAND } from '../axes.js';
 import { createFrame } from '../frame.js';
 import { ctx } from '../context.js';
@@ -30,7 +30,7 @@ function prepare(spec) {
   const fields = fieldsOf(data);
   const kinds = Object.fromEntries(fields.map((f) => [f, fieldKind(data, f)]));
   const isNum = (f) => kinds[f] === 'number';
-  const hue = spec.hue ?? spec.series ?? (typeof spec.color === 'string' && !spec.color.startsWith('#') ? spec.color : undefined);
+  const hue = spec.hue ?? spec.series ?? colorField(spec);
   let cat, val, swapped = false;
   const { x, y } = spec;
   if (x && y) {
@@ -296,7 +296,6 @@ function strips(s, theme, vals, cpos, width, color, seed, r) {
 
 const fmtTipLabel = (c, h) => [c, h].filter(Boolean).join(' · ');
 
-const r1 = (n) => Math.round(n * 10) / 10;
 
 /**
  * `leanDots: true` (strip, swarm): el estilo de los puntos va una vez en su

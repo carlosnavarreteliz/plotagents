@@ -8,7 +8,7 @@
 import { themeFor, colorMap, deepMerge, isColor, fontSpec, allowFontHosts, familyNames } from './theme.js';
 import { withContext } from './context.js';
 import { autoLocale, isEn } from './i18n.js';
-import { ensureData, PlotError, fieldKind, fieldsOf, uniq, num, toRows } from './data.js';
+import { ensureData, PlotError, fieldKind, fieldsOf, uniq, num, toRows, blank } from './data.js';
 import { facet } from './facet.js';
 import { resolveIds } from './frame.js';
 import { parseDate } from './format.js';
@@ -49,7 +49,6 @@ function blankCategories(s) {
   if (!fields.size) return;
   let rows;
   try { rows = ensureData(s); } catch { return; } // el renderer dará el error con su pista
-  const blank = (v) => v === null || v === undefined || v === '';
   const hit = [...fields].filter((f) => rows.some((r) => blank(r[f])) && rows.some((r) => f in r) && fieldKind(rows, f) === 'category');
   if (!hit.length) return;
   const label = isEn(s.locale) ? '(no data)' : '(sin dato)';

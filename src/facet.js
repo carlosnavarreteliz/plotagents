@@ -4,7 +4,7 @@
 import { el, g } from './svg.js';
 import { createFrame } from './frame.js';
 import { colorMap, themeFor, readable } from './theme.js';
-import { ensureData, requireField, uniq, fieldKind, num } from './data.js';
+import { ensureData, requireField, uniq, fieldKind, num, blank } from './data.js';
 import { niceDomain } from './scale.js';
 import { objList } from './axes.js';
 import { isEn } from './i18n.js';
@@ -16,11 +16,11 @@ export function facet(spec, theme, renderOne) {
   const f = spec.facet ?? spec.col;
   requireField(data, f, 'facet');
   // Filas sin valor en el campo no son un panel "null"/"undefined": van juntas en "(sin dato)".
-  const blank = isEn(spec.locale) ? '(no data)' : '(sin dato)';
-  const fv = (r) => (r[f] == null || r[f] === '' ? blank : String(r[f]));
+  const noData = isEn(spec.locale) ? '(no data)' : '(sin dato)';
+  const fv = (r) => (blank(r[f]) ? noData : String(r[f]));
   let keys = uniq(data.map(fv));
   const fk = fieldKind(data, f);
-  if (fk === 'year' || fk === 'number') keys.sort((a, b) => (a === blank ? 1 : b === blank ? -1 : num(a) - num(b)));
+  if (fk === 'year' || fk === 'number') keys.sort((a, b) => (a === noData ? 1 : b === noData ? -1 : num(a) - num(b)));
   if (spec.facetOrder) keys = [...spec.facetOrder.map(String).filter((k) => keys.includes(k)), ...keys.filter((k) => !spec.facetOrder.map(String).includes(k))];
 
   // Colores globales: la misma serie tiene el mismo color en todos los paneles.
@@ -128,7 +128,7 @@ export function facet(spec, theme, renderOne) {
       // Anotaciones con `panel` van sólo a ese panel; sin `panel`, a todos.
       const ann = objList(spec.annotations).filter((a) => a.panel === undefined || String(a.panel) === k);
       // `idPrefix`, uno por panel (si no, los paneles repetirían ids); `ariaLabel` nombra el conjunto, no cada panel.
-      const own = base.idPrefix !== undefined && base.idPrefix !== null && base.idPrefix !== '' ? { idPrefix: `${base.idPrefix}-${i}` } : {};
+      const own = blank(base.idPrefix) ? {} : { idPrefix: `${base.idPrefix}-${i}` };
       return renderOne({ ...base, ariaLabel: undefined, ...own, data: subsets[i], title: k, subtitle: notes[i], annotations: ann, yDomain: spanDomains ? spanDomains[i] : yDomain, xDomain, ...(pads || {}), ...(titleColors[i] ? { _titleColor: titleColors[i] } : {}), ...extra });
     } catch (e) {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}"></svg>`;

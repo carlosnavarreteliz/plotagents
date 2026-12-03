@@ -10,7 +10,7 @@
 // como un chevrón en el extremo y una referencia como un chevrón abierto, y
 // el tooltip lo dice. Una fila sin mínimo y máximo no tiene riel: no se dibuja
 // un punto solo que parezca un rango.
-import { el, r2 } from './svg.js';
+import { el, r1, r2 } from './svg.js';
 import { num } from './data.js';
 
 const F = Number.isFinite;
@@ -133,7 +133,6 @@ export function railMarks({ v, vals, a, b, x0, w, my, clipped = false, track = f
   return { out, past, muted };
 }
 
-const r1 = (n) => Math.round(n * 10) / 10;
 
 /**
  * El texto del tooltip: el valor, el rango (o sus dos extremos con nombre), la

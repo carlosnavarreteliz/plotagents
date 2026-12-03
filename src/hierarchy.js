@@ -3,7 +3,7 @@
 // (drill-down) y migas de pan.
 import { ensureData, requireField, num, fieldsOf, fieldKind, PlotError } from './data.js';
 import { mix } from './theme.js';
-import { formatNumber, shareFmt } from './format.js';
+import { shareFmt } from './format.js';
 
 export { shareFmt };
 import { el, g, text } from './svg.js';

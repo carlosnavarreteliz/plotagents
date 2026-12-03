@@ -5,7 +5,7 @@ import { measure, wrap } from '../text.js';
 import { makeFormat } from '../format.js';
 import { niceDomain, niceStep, linear } from '../scale.js';
 import { colorMap, halo } from '../theme.js';
-import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, aggregate, PlotError, highlightSet, push } from '../data.js';
+import { ensureData, requireField, uniq, num, fieldsOf, fieldKind, humanize, aggregate, PlotError, highlightSet, push, colorField } from '../data.js';
 import { createFrame } from '../frame.js';
 import { isEn } from '../i18n.js';
 
@@ -15,7 +15,7 @@ export function radar(spec, theme) {
   const kinds = Object.fromEntries(fields.map((f) => [f, fieldKind(data, f)]));
   const locale = spec.locale || 'es';
   const en = isEn(locale);
-  let series = spec.hue ?? spec.series ?? (typeof spec.color === 'string' && !spec.color.startsWith('#') ? spec.color : undefined);
+  let series = spec.hue ?? spec.series ?? colorField(spec);
   let axes, seriesKeys;
   const values = new Map(); // serie → Map(eje → valor)
 

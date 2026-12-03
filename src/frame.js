@@ -5,6 +5,7 @@ import { measure, wrap, truncate } from './text.js';
 import { FONT, FONT_CSS } from './theme.js';
 import { ctx } from './context.js';
 import { words } from './i18n.js';
+import { blank } from './data.js';
 
 export const SIZES = {
   title: 22,
@@ -125,7 +126,7 @@ export function createFrame(spec, theme, defaults = {}) {
       // `idPrefix`: una base propia (dos gráficos iguales en una página no se pisan).
       // Sin él, la huella del dibujo (resolveIds): dos gráficos chicos sin
       // título y con la misma descripción ya no comparten `-d`.
-      const id = spec.idPrefix !== undefined && spec.idPrefix !== null && spec.idPrefix !== '' ? domId(spec.idPrefix) : 'pa' + ID_MARK;
+      const id = idBase(spec) ?? 'pa' + ID_MARK;
       const fontImport = spec.fontImport ? `@import url('${theme.font?.import || FONT_CSS}');` : '';
       if (spec.bare) return resolveIds(bareSvg({ spec, theme, width, height, header, body, parts, defs, css: fontImport + css, root }));
       const style = `${fontImport}.pa-m{transition:opacity .15s ease}.pa-focus .pa-m{opacity:.28}.pa-focus .pa-m.pa-on{opacity:1}@media (prefers-reduced-motion:reduce){.pa-m{transition:none}}.pa-chart:focus-visible{outline:2px solid ${theme.categorical[0]};outline-offset:2px}`
@@ -327,6 +328,8 @@ function drawLegend(items, x0, y0, maxW, theme, opts) {
 }
 
 /** Un id de SVG/CSS a partir de lo que dé quien llama (letras, dígitos, - y _). */
+/** La base de ids que pide `idPrefix` (ya saneada), o null si no viene. */
+export const idBase = (spec) => (spec && !blank(spec.idPrefix) ? domId(spec.idPrefix) : null);
 export const domId = (v) => { const s = String(v).replace(/[^A-Za-z0-9_-]+/g, '-'); return /^[A-Za-z_]/.test(s) ? s : 'pa-' + s; };
 
 export function hash(s) {
@@ -358,7 +361,8 @@ const ID_COLOR = /var\(\s*--[\w-]+\s*,\s*(?:#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|h
  * mismo gráfico se distinguen por `kind`.
  */
 export function chartId(spec, kind) {
-  if (spec && spec.idPrefix !== undefined && spec.idPrefix !== null && spec.idPrefix !== '') return domId(spec.idPrefix) + '-' + kind;
+  const base = idBase(spec);
+  if (base) return base + '-' + kind;
   return 'pa-' + kind + '-' + ID_MARK;
 }
 
