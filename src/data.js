@@ -52,7 +52,9 @@ export function toRows(data) {
     if (data === lastText) return lastTextRows;
     const rows = parseDelimited(data);
     if (!rows) return data;
-    lastText = data; lastTextRows = rows;
+    // Se guarda sólo un texto chico (lint, plot y describe leen el mismo
+    // spec): uno grande quedaría retenido después del último gráfico.
+    if (data.length <= 1 << 20) { lastText = data; lastTextRows = rows; }
     return rows;
   }
   if (typeof data !== 'object') return data;

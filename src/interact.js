@@ -3,6 +3,19 @@
 // Ctrl/⌘ + rueda, pellizco y arrastre, con botones +/−/restablecer.
 // Autocontenida (sin imports) para poder incrustarla en HTML.
 
+
+/**
+ * Suelta los oyentes que un gráfico dejó fuera de su SVG (en su contenedor o
+ * en `document`). Con `renew`, devuelve un AbortController nuevo para los
+ * que se agreguen ahora.
+ */
+export function releaseChart(root, renew = false) {
+  if (!root) return null;
+  if (root.__paAbort) root.__paAbort.abort();
+  root.__paAbort = renew ? new AbortController() : null;
+  return root.__paAbort;
+}
+
 export function attach(root) {
   if (!root || root.__pa) return;
   root.__pa = true;
@@ -415,9 +428,13 @@ function mapZoom(root, svg, z, { dark, hide }) {
     box.style.top = (r.top - rr.top + by * s + 4) + 'px';
   };
   place();
-  root.addEventListener('pointerenter', () => { place(); box.style.opacity = '1'; });
-  root.addEventListener('pointerleave', () => { box.style.opacity = st.k > 1.02 ? '1' : '0'; });
-  root.addEventListener('focusin', () => { place(); box.style.opacity = '1'; });
+  // Los oyentes en `root` y en `document` viven más que este SVG (un redibujo
+  // reemplaza el SVG y vuelve a llamar aquí): se sueltan juntos al redibujar,
+  // y en update()/destroy() (releaseChart), para no retener los mapas viejos.
+  const { signal } = releaseChart(root, true);
+  root.addEventListener('pointerenter', () => { place(); box.style.opacity = '1'; }, { signal });
+  root.addEventListener('pointerleave', () => { box.style.opacity = st.k > 1.02 ? '1' : '0'; }, { signal });
+  root.addEventListener('focusin', () => { place(); box.style.opacity = '1'; }, { signal });
   const center = () => [bx + bw / 2, by + bh / 2];
   btnIn.addEventListener('click', () => zoomAt(st.k * 1.6, ...center(), true));
   btnOut.addEventListener('click', () => zoomAt(st.k / 1.6, ...center(), true));
@@ -441,9 +458,7 @@ function mapZoom(root, svg, z, { dark, hide }) {
   });
   svg.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.pa-zoom')) { ev.preventDefault(); reset(); } });
   const onKey = (e) => { if (e.key === 'Escape' && st.k > 1.02 && root.isConnected) reset(); };
-  if (root.__paKey) document.removeEventListener('keydown', root.__paKey);
-  root.__paKey = onKey;
-  document.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey, { signal });
 
   // Ctrl/⌘ + rueda (o gesto de trackpad, que llega con ctrlKey): zoom en el puntero.
   let hintT = 0;

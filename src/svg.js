@@ -28,11 +28,18 @@ export const polyline = (pts, digits = 2) => pts.map(([x, y], i) => (i ? 'L' : '
 const ATTR_ALIAS = { className: 'class' };
 const KEEP_CASE = new Set(['viewBox', 'preserveAspectRatio', 'gradientUnits', 'gradientTransform', 'patternUnits', 'patternTransform', 'patternContentUnits', 'clipPathUnits', 'refX', 'refY', 'markerWidth', 'markerHeight', 'markerUnits', 'textLength', 'lengthAdjust', 'startOffset']);
 
-// camelCase → kebab-case, una vez por nombre de atributo.
+// camelCase → kebab-case, una vez por nombre de atributo. Con tope: hay nombres
+// que salen de los datos (data-vtip-<id de vista>) y, en un proceso que dibuja
+// miles de gráficos, la tabla crecería sin fin.
 const NAMES = new Map();
+const NAMES_MAX = 2000;
 const attrName = (k) => {
   let n = NAMES.get(k);
-  if (n === undefined) NAMES.set(k, (n = ATTR_ALIAS[k] || (KEEP_CASE.has(k) ? k : k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()))));
+  if (n === undefined) {
+    n = ATTR_ALIAS[k] || (KEEP_CASE.has(k) ? k : k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()));
+    if (NAMES.size >= NAMES_MAX) NAMES.clear();
+    NAMES.set(k, n);
+  }
   return n;
 };
 
