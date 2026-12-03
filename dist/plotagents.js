@@ -2407,19 +2407,42 @@ function tokens(svg, re = COLOR) {
   return out;
 }
 
-/** Dónde cae la posición `at` de `svg`: dentro de una etiqueta (con su atributo), de un <style> o en texto. */
-function contextAt(svg, at) {
-  const lt = svg.lastIndexOf('<', at);
-  const gt = svg.lastIndexOf('>', at);
-  if (lt > gt) {
-    const head = svg.slice(lt, at);
-    const m = head.match(/([\w:-]+)="[^"]*$/);
-    return { kind: 'tag', start: lt, attr: m ? m[1] : null };
+/**
+ * Dónde cae cada posición de `positions` (en orden creciente) en `svg`: dentro
+ * de una etiqueta (con su atributo), de un <style> o en texto.
+ *
+ * Una sola pasada por el SVG para todas las posiciones. Buscar hacia atrás
+ * desde cada color (`lastIndexOf('<style', at)`) recorría el SVG entero por
+ * color cuando no tenía <style>: cuadrático en el tamaño del dibujo, y en un
+ * mapa con miles de marcas era la mayor parte del tiempo de plot().
+ */
+function contexts(svg, positions) {
+  const out = [];
+  let lt = -1, gt = -1, open = -1, close = -1, quote = -1, i = 0;
+  for (const at of positions) {
+    for (; i < at; i++) {
+      const ch = svg.charCodeAt(i);
+      if (ch === 60) { // <
+        lt = i;
+        if (svg.startsWith('<style', i)) open = i;
+        else if (svg.startsWith('</style', i)) close = i;
+      } else if (ch === 62) gt = i; // >
+      else if (ch === 34) quote = i; // "
+    }
+    if (lt > gt) {
+      let attr = null;
+      if (quote > lt && svg.charCodeAt(quote - 1) === 61) { // ="
+        let a = quote - 1;
+        while (a > lt && NAME_CHAR.test(svg[a - 1])) a--;
+        if (a < quote - 1) attr = svg.slice(a, quote - 1);
+      }
+      out.push({ kind: 'tag', start: lt, attr });
+    } else out.push({ kind: open > close ? 'css' : 'text' });
   }
-  const open = svg.lastIndexOf('<style', at);
-  const close = svg.lastIndexOf('</style', at);
-  return { kind: open > close ? 'css' : 'text' };
+  return out;
 }
+
+const NAME_CHAR = /[\w:-]/;
 
 /** Suma `prop:valor` al atributo style de la etiqueta que empieza en `start`. */
 function addStyle(svg, start, decl) {
@@ -2457,32 +2480,83 @@ function same(parts, msg, fix) {
  * el atributo conserva el literal. En data-* y en el texto no se toca.
  */
 function rewrite(svg, base, at, bare = false) {
+  if (!at.length) return svg;
   const offsets = [];
   let pos = 0;
   for (const t of base) { offsets.push(pos); pos += t.length; }
-  for (let k = at.length - 1; k >= 0; k--) {
-    const [j, css, decl] = at[k];
-    const start = offsets[j];
-    const color = base[j];
-    const c = contextAt(svg, start);
-    if (c.kind === 'css' || (c.kind === 'tag' && c.attr === 'style')) {
-      svg = svg.slice(0, start) + css(color) + svg.slice(start + color.length);
-    } else if (c.kind === 'tag' && PRESENTATION.has(c.attr)) {
-      if (bare) svg = dropAttr(svg, c.start, start);
-      svg = addStyle(svg, c.start, `${c.attr}:${decl}`);
+  const starts = at.map(([j]) => offsets[j]);
+  const ctx = contexts(svg, starts);
+  const edits = []; // [desde, hasta, texto], en orden
+  for (let k = 0; k < at.length;) {
+    const c = ctx[k];
+    if (c.kind === 'tag') {
+      let k1 = k + 1;
+      while (k1 < at.length && ctx[k1].kind === 'tag' && ctx[k1].start === c.start) k1++;
+      const gt = svg.indexOf('>', c.start);
+      const end = gt < 0 ? svg.length : gt + 1;
+      const items = [];
+      for (let q = k; q < k1; q++) {
+        const [j, css, decl] = at[q];
+        items.push({ s: starts[q] - c.start, color: base[j], css, decl, attr: ctx[q].attr });
+      }
+      const tag = rewriteTag(svg.slice(c.start, end), items, bare);
+      if (tag !== null) edits.push([c.start, end, tag]);
+      k = k1;
+    } else {
+      if (c.kind === 'css') {
+        const [j, css] = at[k];
+        edits.push([starts[k], starts[k] + base[j].length, css(base[j])]);
+      }
+      k++;
     }
   }
-  return svg;
+  const out = [];
+  let from = 0;
+  for (const [a, b, text] of edits) {
+    out.push(svg.slice(from, a), text);
+    from = b;
+  }
+  out.push(svg.slice(from));
+  return out.join('');
 }
 
-/** Quita el atributo que contiene la posición `at` de la etiqueta que empieza en `start`. */
-function dropAttr(svg, start, at) {
-  const head = svg.slice(start, at);
-  const m = head.match(/\s[\w:-]+="[^"]*$/);
-  if (!m) return svg;
-  const from = start + m.index;
-  const to = svg.indexOf('"', at) + 1;
-  return svg.slice(0, from) + svg.slice(to);
+/**
+ * Los colores de una etiqueta: `items` = [{ s, color, css, decl, attr }], con
+ * `s` la posición del color en `tag`, en orden. Devuelve la etiqueta nueva, o
+ * null si no hay nada que pintar en ella.
+ *
+ * Primero lo que tiene posición, sobre la etiqueta tal como vino: el color de
+ * un atributo style pasa a `css(color)`, y con `bare` se quita el atributo de
+ * presentación. Después, de atrás hacia adelante, cada atributo de
+ * presentación suma `prop:decl` al style (addStyle lo busca por nombre). Antes
+ * se hacía todo de atrás hacia adelante sobre el SVG entero y, si el style
+ * venía antes que otro color de la misma etiqueta, el style crecía y las
+ * posiciones que faltaban quedaban corridas: el SVG salía roto. Cuando el
+ * style va al final, que es como escribe plotagents, el resultado es el mismo.
+ */
+function rewriteTag(tag, items, bare) {
+  const cuts = []; // [desde, hasta, texto], en orden
+  const decls = [];
+  for (const { s, color, css, decl, attr } of items) {
+    if (attr === 'style') cuts.push([s, s + color.length, css(color)]);
+    else if (PRESENTATION.has(attr)) {
+      if (bare) {
+        const m = tag.slice(0, s).match(/\s[\w:-]+="[^"]*$/);
+        if (m) cuts.push([m.index, tag.indexOf('"', s) + 1, '']);
+      }
+      decls.push(`${attr}:${decl}`);
+    }
+  }
+  if (!cuts.length && !decls.length) return null;
+  let out = '';
+  let from = 0;
+  for (const [a, b, text] of cuts) {
+    out += tag.slice(from, a) + text;
+    from = b;
+  }
+  out += tag.slice(from);
+  for (let d = decls.length - 1; d >= 0; d--) out = addStyle(out, 0, decls[d]);
+  return out;
 }
 
 
@@ -2650,6 +2724,7 @@ function skinRules(list) {
 function mergeBare(svgs, parts, whens, style) {
   const vars = new Map();
   const at = [];
+  const differ = [];
   let pos = 0;
   for (let j = 1; j < parts[0].length; j += 2) {
     pos += parts[0][j - 1].length;
@@ -2657,7 +2732,12 @@ function mergeBare(svgs, parts, whens, style) {
     pos += parts[0][j].length;
     const combo = parts.map((p) => p[j]);
     if (combo.every((c) => c.toLowerCase() === combo[0].toLowerCase())) continue;
-    const c = contextAt(svgs[0], at0);
+    differ.push([j, at0, combo]);
+  }
+  const ctx = contexts(svgs[0], differ.map((d) => d[1]));
+  for (let d = 0; d < differ.length; d++) {
+    const [j, , combo] = differ[d];
+    const c = ctx[d];
     if (!(c.kind === 'css' || (c.kind === 'tag' && (c.attr === 'style' || PRESENTATION.has(c.attr))))) continue;
     const v0 = VAR_NAME.exec(combo[0]);
     if (v0 && combo.every((c) => (VAR_NAME.exec(c) || [])[1] === v0[1])) continue;
