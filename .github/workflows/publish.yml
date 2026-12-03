@@ -1,6 +1,6 @@
-# Publica el paquete en npm.
-# Requiere una vez: un token de npm (Automation o Granular con permiso de escritura)
-# guardado como secreto NPM_TOKEN en Settings → Secrets and variables → Actions.
+# Publica el paquete en npm con trusted publishing (OIDC): sin tokens ni 2FA.
+# Requiere una vez, en npmjs.com → plotagents → Settings → Trusted Publisher:
+# GitHub Actions, carlosnavarreteliz/plotagents, workflow publish.yml, «Allow npm publish».
 # Se ejecuta al publicar un release en GitHub, o a mano desde la pestaña Actions.
 name: Publish to npm
 
@@ -11,7 +11,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # firma de procedencia (provenance) en npm
+  id-token: write # OIDC: npm confía en este workflow y firma la procedencia
 
 jobs:
   publish:
@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # Trusted publishing necesita npm 11.5.1 o más nuevo (Node 22 trae npm 10).
+      - run: npm install -g npm@^11.5.1
       - run: npm ci
       - name: Check the release tag matches package.json
         if: github.event_name == 'release'
@@ -42,7 +44,6 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       # prepublishOnly builds dist/ and runs the tests before uploading.
-      - run: npm publish --provenance --access public
+      # Sin NODE_AUTH_TOKEN: npm se autentica con el token OIDC del workflow.
+      - run: npm publish --access public
         if: steps.check.outputs.skip != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
