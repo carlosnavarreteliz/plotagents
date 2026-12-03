@@ -405,6 +405,10 @@
       "type": "string",
       "description": "wordcloud: field holding free text in each row; words are counted across rows."
     },
+    "background": {
+      "type": "boolean",
+      "description": "false drops the background rectangle (the page shows through); with `bare`, true draws it."
+    },
     "stopwords": {
       "type": "array",
       "items": {
@@ -3456,6 +3460,10 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "type": "string",
+          "description": "Names separated by commas or spaces."
         }
       ]
     },
