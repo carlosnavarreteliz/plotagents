@@ -38,7 +38,7 @@ export const schema = {
       type: 'string',
       enum: [...new Set(['auto', ...TYPES, 'pointmap', ...Object.keys(ALIASES)])],
       description:
-        'Compare: bar, count. Time: line, area. Schedules: gantt. Relationships: scatter, bubble, regplot, residplot, jointplot, radar, corr (correlation matrix; clustermap), pairplot (scatter-plot matrix). Distributions (seaborn): hist, kde, ecdf, box, violin, strip, swarm, point. Part-to-whole: treemap, sunburst, donut, pie. Other: heatmap, sankey, kpi, spark (a sparkline for a table cell), rail (one row of a distribution for a table cell: min–max, a band, the median, the value and reference ticks), network, chord, pyramid, flowchart, wordcloud. Maps: choropleth, symbolmap, pointmap (lat/lon dots over a tile basemap). seaborn names are accepted (barplot, countplot, histplot, kdeplot, boxplot, violinplot, lmplot…). "auto" (default) picks from the data.',
+        'Compare: bar, count, dumbbell (two or more values per row joined by a line: men and women, before and after). Time: line, area. Schedules: gantt. Relationships: scatter, bubble, regplot, residplot, jointplot, radar, corr (correlation matrix; clustermap), pairplot (scatter-plot matrix). Distributions (seaborn): hist, kde, ecdf, box, violin, strip, swarm, point. Part-to-whole: treemap, sunburst, donut, pie. Other: heatmap, sankey, kpi, spark (a sparkline for a table cell), rail (one row of a distribution for a table cell: min–max, a band, the median, the value and reference ticks), network, chord, pyramid, flowchart, wordcloud. Maps: choropleth, symbolmap, pointmap (lat/lon dots over a tile basemap). seaborn names are accepted (barplot, countplot, histplot, kdeplot, boxplot, violinplot, lmplot…). "auto" (default) picks from the data.',
     },
     data: {
       description: 'Array of rows, e.g. [{ "region": "Biobío", "sales": 1240 }]. For kpi it can be omitted in favor of `items`.',
@@ -109,7 +109,7 @@ export const schema = {
     criticalColor: { type: 'string', description: 'gantt: color of the critical path.' },
     weekends: bool('gantt: shade weekends on day plans of up to 120 days (default true).'),
     todayColor: { type: 'string', description: 'gantt: color of the "today" line.' },
-    sort: { type: 'string', enum: ['desc', 'asc', 'none', 'alpha', 'start'], description: 'bar: category order (desc by default unless the categories are time). gantt: "start" orders tasks by start date. donut/chord: "none" keeps the data order.' },
+    sort: { type: 'string', enum: ['desc', 'asc', 'none', 'alpha', 'start', 'gap'], description: 'dumbbell: data order by default; "desc"/"asc" by the highest value of each row, "gap" by the distance between its ends. bar: category order (desc by default unless the categories are time). gantt: "start" orders tasks by start date. donut/chord: "none" keeps the data order.' },
 
     // Maps, networks, flows
     geo: { description: 'choropleth/symbolmap: "chile" (16 regions, default), "usa" (50 states + DC, Albers with Alaska/Hawaii insets; Puerto Rico when it has data), "world" (countries; matched by ISO-2, ISO-3 or name), a name registered with registerGeo(), or YOUR OWN geometry: a GeoJSON FeatureCollection, Feature, list of Features or bare geometry, a TopoJSON Topology, or geometry already projected at build time: { paths: { id: "M…Z" | { d, at: [x, y] } }, points?: { id: [x, y] }, names?: { id: name } } (SVG path strings in pixels, y down; no projection is applied, `orientation`/`rotate` still turn it). Polygons are filled, LineStrings stroked and Points drawn as dots. In the browser, render() also accepts a URL to a .geojson/.topojson file.', anyOf: [{ type: 'string' }, { type: 'object' }, { type: 'array', items: { type: 'object' } }] },
@@ -236,6 +236,8 @@ export const schema = {
     bin: number('dotplot: bin width in units of `x` (or `bins` for a count).'),
     ticks: { type: 'array', description: 'dotplot: your own axis ticks, [[value, label], …] (e.g. income brackets), instead of the automatic ones.', items: { anyOf: [{ type: 'number' }, { type: 'array' }] } },
     dotSize: number('dotplot: largest dot diameter in px (default 14).'),
+    // dumbbell: dos o más valores de una fila, unidos por una línea.
+    diff: { anyOf: [{ type: 'boolean' }, { type: 'string' }], description: 'dumbbell: write at the end of each row the last series minus the first, signed ("+7,0"). A string also heads that column and names the line in the tooltip (e.g. "Women − men").' },
     // ribbon: cada fila, un todo partido en sus partes, en orden.
     row: field('ribbon: the field naming the row each part belongs to (default "row").'),
     rows: { type: 'array', description: 'ribbon: the rows in order, each { id, label, note, href }: `label` is written on the left (linking to `href`), `note` after the row total.', items: { type: 'object', properties: { id: { anyOf: [{ type: 'string' }, { type: 'number' }] }, label: { type: 'string' }, note: { type: 'string' }, href: { type: 'string' } } } },
@@ -301,15 +303,15 @@ export const schema = {
     // Scales and axes
     xScale: { type: 'string', enum: ['linear', 'log'] },
     yScale: { type: 'string', enum: ['linear', 'log'] },
-    xDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed x domain [min, max].' },
+    xDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed x domain [min, max]. dumbbell: the value axis.' },
     yDomain: { type: 'array', items: { type: 'number' }, description: 'Fixed value-axis domain [min, max].' },
     valueDomain: numPair('box/violin/strip/swarm/point/radar: fixed value-axis domain [min, max] whatever the orientation.'),
     orient: { type: 'string', enum: ['v', 'h'], description: 'box/violin/strip/swarm/point: "v" vertical or "h" horizontal (same as `horizontal`).' },
-    zero: { type: 'boolean', description: 'line: force (or prevent) a y axis starting at zero.' },
+    zero: { type: 'boolean', description: 'line: force (or prevent) a y axis starting at zero. dumbbell: true puts 0 on the value axis.' },
     xLabel: { type: 'string', description: 'x-axis title.' },
     yLabel: { type: 'string', description: 'y-axis title (drawn horizontally above the axis).' },
     format: formatSpec('Value format: "number" | "compact" | "percent" | "currency" | "integer", or { type, prefix, suffix, decimals (0–20), currency }.'),
-    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist). line on dates: "year" writes only the year (censuses with exact dates).'),
+    xFormat: formatSpec('Format of x values when x is a measure (scatter, regplot, hist). dumbbell: the value-axis ticks (default: `format`, or the ticks\' own decimals when `format` is a function). line on dates: "year" writes only the year (censuses with exact dates).'),
     yFormat: formatSpec('Format of the y-axis ticks (line, area, bar: the value axis), apart from `format`, which writes labels and tooltips. Default: `format`.'),
 
     // Emphasis and annotation

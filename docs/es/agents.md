@@ -21,6 +21,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Para mostrar | `type` | Campos clave |
 |---|---|---|
 | Comparar categorías | `bar` | `x`, `y`, `series?`, `stack?` (`true` / `"percent"`), `top?` |
+| Dos valores por fila y la distancia entre ellos (hombres y mujeres, antes y después) | `dumbbell` | `x` fila, `y`, `series` (2+), `diff?` (última − primera, con signo), `sort?: "gap"`, `xDomain?` / `zero?` |
 | Contar filas por categoría | `countplot` | `x` |
 | Media por categoría con un IC | `barplot` o `point` | `x`, `y`, `hue?` |
 | Cambio en el tiempo | `line` | `x` fecha (`"2024-03"`) o año, `y`, `series?`; `ci: true` con varias observaciones por x |
