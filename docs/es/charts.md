@@ -414,6 +414,27 @@ Una cuenta hecha cuadros: un cuadro por fila, o por unidad de `value`, por `seri
 | `cellRadius` | Radio de las esquinas de cada cuadro en px; `0` para esquinas rectas (por omisión, el radio de las barras del tema, a lo más un cuarto del cuadro). |
 | `order` | Orden de las series (por defecto, la mayor primero). |
 
+### `ribbon` (`cinta`)
+
+Cada fila es un todo partido en sus partes, en el orden de los datos, con el nombre de cada parte escrito adentro cuando cabe. Es la barra apilada de una sola serie para lo que la barra apilada hace mal: muchas partes distintas por fila (las provincias de un censo, las comunas de una provincia) que no se repiten de una fila a otra, así que no llevan leyenda ni un color cada una. Las partes alternan de tono con una ranura delgada entre ellas; el nombre que no cabe va al tooltip.
+
+```js
+plot({ type: 'ribbon', data, row: 'censo', label: 'provincia', value: 'personas',
+  rows: [{ id: '1907', note: 'primer conteo' }], breaks: [{ before: '1930', label: 'División provincial' }] });
+```
+
+| Opción | Qué hace |
+|---|---|
+| `row`, `label`, `value` | La fila de cada parte (por omisión `"row"`, o `y`), el nombre de la parte (o `x`) y su tamaño. |
+| `scale` | `"shared"` (por omisión) da a cada fila el largo de su total en una misma escala, y se comparan los todos; `"share"` lleva cada fila al 100 % y se comparan las partes. |
+| `rows` | `[{ id, label, note, href }]`: el orden de las filas, su nombre a la izquierda (con enlace a `href`) y una nota tras el total. |
+| `breaks` | `[{ before: idFila, label }]`: una línea punteada con su texto antes de una fila (un acontecimiento entre dos conteos). |
+| `highlight` | Ids de filas que conservan su color; las demás quedan tenues. |
+| `href`, `detail` | Campos: un enlace para cada parte y líneas extra del tooltip (separadas por `\n`). |
+| `partValue` | La cifra bajo el nombre de una parte cuando la fila es alta: `"value"` (por omisión) o `"share"`. |
+| `rowHeight`, `rowGap`, `gap` | Alto de fila, px entre filas, px de ranura entre partes (1,5). |
+| `rowLabels`, `total`, `labelColor` | `false` quita los nombres de las filas o los totales; el color de los nombres dentro de las partes. |
+
 ## Mapas
 
 ### `choropleth` (`map`) · `symbolmap` (`bubblemap`)

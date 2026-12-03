@@ -58,7 +58,7 @@ Agents are good at data and bad at charts: dual axes, 12-slice pies, titles that
 | Relationships | `scatter`, `bubble`, `regplot` (`lmplot`), `residplot`, `jointplot`, `corr` (correlation matrix; `clustermap` with a dendrogram), `pairplot` (`splom`), `dendrogram` (a tree you already computed, cut into colored groups) |
 | Profiles | `radar` (`spider`) |
 | Distributions | `hist` (`histplot`), `kde` (`kdeplot`), `ecdf`, `box` (`boxplot`), `violin`, `strip`, `swarm` (`beeswarm`), `point` (`pointplot`), `dotplot` (Wilkinson: one named dot per row) |
-| Part-to-whole | `treemap` (any depth, with % change over time), `sunburst`, `donut`, `pie`, `waffle` (a count as squares) |
+| Part-to-whole | `treemap` (any depth, with % change over time), `sunburst`, `donut`, `pie`, `waffle` (a count as squares), `ribbon` (each row a whole split into many parts) |
 | Maps | `choropleth` (Chile by region, US by state, world by country, or your own GeoJSON / TopoJSON with markers, layers and framing), `symbolmap`, `pointmap` (lat/lon dots over OpenStreetMap or Mapbox tiles) |
 | Projects | `gantt` (`timeline`, `roadmap`): phases that fold and unfold, progress, milestones, dependencies and a today line |
 | Networks and flows | `network`, `chord`, `sankey`, `flowchart` (with swimlanes) |

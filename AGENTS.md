@@ -41,6 +41,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Distribution where each thing stays one thing | `dotplot` | `x`, `bin?`, `label?`, `series?`, `highlight?`, `ticks?: [[value, label]]` |
 | Multi-dimensional profile | `radar` | `axis`, `value`, `series` (≤ 4 series) |
 | Hierarchical part-to-whole | `treemap` or `sunburst` | `path: [level1, level2, …]`, `value` |
+| Each row a whole split into many parts that differ by row (provinces per census) | `ribbon` | `row`, `label`, `value`, `scale?: "share"`, `rows?`, `breaks?` |
 | Part-to-whole, ≤ 6 parts | `donut` / `pie` | `label`, `value`; `half: true` for a semicircle |
 | Magnitude on a grid | `heatmap` | `x`, `y`, `value` |
 | A count as a number of things | `waffle` | `series`, `value?` (or one square per row), `columns?`, `unit?` |

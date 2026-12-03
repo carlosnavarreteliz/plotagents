@@ -414,6 +414,27 @@ A count drawn as squares: one square per row, or per unit of `value`, by `series
 | `cellRadius` | Corner radius of each square in px; `0` for square corners (default: the theme's bar radius, at most a quarter of the square). |
 | `order` | Series order (default: largest first). |
 
+### `ribbon` (`cinta`)
+
+Each row is a whole split into its parts, in data order, with each part's name written inside when it fits. It is the one-series stacked bar for what a stacked bar does badly: many different parts per row (a census's provinces, a province's districts) that don't repeat from one row to the next, so they get no legend and no colour each. Parts alternate in tone with a thin slot between them; a name that doesn't fit goes to the tooltip.
+
+```js
+plot({ type: 'ribbon', data, row: 'census', label: 'province', value: 'people',
+  rows: [{ id: '1907', note: 'first count' }], breaks: [{ before: '1930', label: 'Province split' }] });
+```
+
+| Option | Meaning |
+|---|---|
+| `row`, `label`, `value` | The row each part belongs to (default `"row"`, or `y`), the part's name (or `x`) and its size. |
+| `scale` | `"shared"` (default) gives each row the length of its total on one scale, so wholes compare; `"share"` takes every row to 100 % and parts compare. |
+| `rows` | `[{ id, label, note, href }]`: row order, its name on the left (linking to `href`), a note after the total. |
+| `breaks` | `[{ before: rowId, label }]`: a dashed line with its text before a row (an event between two counts). |
+| `highlight` | Row ids that keep their colours; the rest are muted. |
+| `href`, `detail` | Fields: a link for each part, and extra tooltip lines (split by `\n`). |
+| `partValue` | The figure under a part's name when the row is tall enough: `"value"` (default) or `"share"`. |
+| `rowHeight`, `rowGap`, `gap` | Row height, px between rows, px of slot between parts (1.5). |
+| `rowLabels`, `total`, `labelColor` | `false` drops the row names or the totals; the colour of the names inside the parts. |
+
 ## Maps
 
 ### `choropleth` (`map`) · `symbolmap` (`bubblemap`)

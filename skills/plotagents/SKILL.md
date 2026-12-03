@@ -81,6 +81,7 @@ Read `suggestions` too. Check a spec without drawing with `npx plotagents spec.j
 |---|---|---|
 | Compare categories | `bar` | `x`, `y`, `series?`, `stack?`, `top?` |
 | Two values per row and their gap | `dumbbell` | `x`, `y`, `series`, `diff?` |
+| Each row a whole split into many parts | `ribbon` | `row`, `label`, `value`, `scale?: "share"` |
 | Change over time | `line` / `area` | `x` date or year, `y`, `series?` |
 | Rank over time (who passed whom) | `bump` / `slope` | `x`, `y` (or `rank`), `series`, `top?` |
 | A series' shape in a table cell | `spark` | `x`, `y`, any `width`/`height` |

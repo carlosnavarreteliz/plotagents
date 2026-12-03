@@ -41,6 +41,7 @@ const svg = plot({ type, data, x, y, series, title, subtitle, source });
 | Una distribución en que cada cosa sigue siendo una | `dotplot` | `x`, `bin?`, `label?`, `series?`, `highlight?`, `ticks?: [[valor, rótulo]]` |
 | Perfil multidimensional | `radar` | `axis`, `value`, `series` (≤ 4 series) |
 | Parte de un todo jerárquico | `treemap` o `sunburst` | `path: [level1, level2, …]`, `value` |
+| Cada fila, un todo partido en muchas partes que cambian de fila a fila (provincias por censo) | `ribbon` | `row`, `label`, `value`, `scale?: "share"`, `rows?`, `breaks?` |
 | Parte de un todo, ≤ 6 partes | `donut` / `pie` | `label`, `value`; `half: true` para un semicírculo |
 | Magnitud en una grilla | `heatmap` | `x`, `y`, `value` |
 | Una cuenta como número de cosas | `waffle` | `series`, `value?` (o un cuadro por fila), `columns?`, `unit?` |
