@@ -11,6 +11,7 @@ import { parseDate } from './format.js';
 import { binnedScale, withMidClass } from './colorscales.js';
 import { autoLocale } from './i18n.js';
 import { COLUMN_TYPES, columnType } from './charts/table.js';
+import { VIEW_ID } from './viewcss.js';
 
 /** El índice registra aquí un dibujo de prueba (para revisar coincidencias de mapas). */
 let RENDER_PROBE = null;
@@ -518,7 +519,7 @@ function checkOptions(spec, { type, data, fields, err, warn, sug, L }) {
       spec.views.forEach((v, i) => {
         if (!v || typeof v !== 'object') return err('views-item', L(`views[${i}] debe ser un objeto.`, `views[${i}] must be an object.`), '{ id: "inmigrantes", value: "pct_inmigrantes" }');
         const id = v.id === undefined ? String(i) : String(v.id);
-        if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) err('views-id', L(`views[${i}].id "${id}" no sirve en un atributo.`, `views[${i}].id "${id}" cannot go in an attribute.`), L('Usa minúsculas, dígitos, "-" o "_": id: "inmigrantes".', 'Use lowercase letters, digits, "-" or "_": id: "migrants".'));
+        if (!VIEW_ID.test(id)) err('views-id', L(`views[${i}].id "${id}" no sirve en un atributo.`, `views[${i}].id "${id}" cannot go in an attribute.`), L('Usa minúsculas, dígitos, "-" o "_": id: "inmigrantes".', 'Use lowercase letters, digits, "-" or "_": id: "migrants".'));
         else if (ids.has(id)) err('views-id', L(`Dos vistas se llaman "${id}".`, `Two views are called "${id}".`), L('Cada vista necesita un `id` distinto.', 'Each view needs its own `id`.'));
         ids.add(id);
         const rows = Array.isArray(v.data) ? v.data : data;

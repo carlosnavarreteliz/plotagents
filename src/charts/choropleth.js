@@ -20,7 +20,7 @@ import { ISO2, microstateFeatures } from '../geo/iso.js';
 import { mercator, equalEarth, planar, projections, makeProjection, fit, aspectOf, pathD, centroid, rings, polygonsOf, isPointGeom, isLineGeom } from '../geo/projection.js';
 import { dashedMatcher, hatcher, dashedAttrs, dashedDefaultLabel, DASH } from '../dashed.js';
 import { esEn as T, isEn } from '../i18n.js';
-import { viewSelectorOf } from '../viewcss.js';
+import { viewSelectorOf, viewCSS, checkViews } from '../viewcss.js';
 
 
 /** `pathPrecision` / `simplify`: trazos relativos, redondeados y simplificados en la pantalla (null: los de siempre). */
@@ -1413,14 +1413,7 @@ export function choropleth(spec0, theme0) {
   const sel = viewSelectorOf(spec0, locale);
   // Sin `viewSelector`, la vista la dice `data-view` en la raíz; con él, un
   // ancestro (un radio :checked, una clase): la primera se ve si ninguno calza.
-  const css = paint.css() + (!sel
-    ? views.map((V, i) => `.${scope}:not([data-view="${V.id}"]) .pv${i}{display:none}`).join('')
-      + views.slice(1).map((V) => [...V.rules].map(([k, decl]) => `.${scope}[data-view="${V.id}"] .${k}{${decl}}`).join('')).join('')
-    : views.slice(1).map((_, j) => `.${scope} .pv${j + 1}`).join(',') + '{display:none}'
-      + views.slice(1).map((V, j) => {
-        const a = `${sel(V.id, j + 1)} .${scope}`;
-        return `${a} .pv0{display:none}${a} .pv${j + 1}{display:inline}` + [...V.rules].map(([k, decl]) => `${a} .${k}{${decl}}`).join('');
-      }).join(''));
+  const css = paint.css() + viewCSS(scope, views.map((V) => V.id), sel, views.map((V) => V.rules));
   return frame.finish(body, { desc, type: 'choropleth', defs: noDataPattern(`${gid}-nd`, theme) + H.defs(), css, root: { class: `pa-views ${scope}`, 'data-view': views[0].id, 'data-views': views.map((V) => V.id).join(' ') } });
 }
 
@@ -1436,27 +1429,18 @@ export function choropleth(spec0, theme0) {
 
 // Lo que una vista no puede cambiar: las formas, el encuadre y el marco son de todas.
 const VIEW_FIXED = ['type', 'sprite', 'geo', 'geoObject', 'key', 'region', 'featureKey', 'nameKey', 'width', 'height', 'projection', 'rotate', 'orientation', 'flipY', 'fitTo', 'views', 'skins', 'facet', 'col', 'layers', 'time', 'only', 'padding', 'title', 'subtitle', 'source', 'dashed', 'href', 'microstates', 'pathPrecision', 'simplify', 'pointRadius', 'antarctica', 'territories', 'viewSelector', 'highlightMode', 'fitPadding', 'idPrefix', 'ariaLabel'];
-const VIEW_ID = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** `views` → [{ id, label, spec, theme, hl, links, hasLinks }]; la vista 0 sin su highlight/links (van aparte). */
 export function viewStates(spec) {
-  const vs = spec.views;
   const locale = spec.locale || 'es';
-  if (!Array.isArray(vs) || !vs.length) throw new PlotError(T(locale, '`views` debe ser una lista de vistas.', '`views` must be a list of views.'), 'views: [{ id: "poblacion", label: "Población", value: "poblacion" }, { id: "inmigrantes", value: "pct_inmigrantes" }]');
-  const seen = new Set();
-  return vs.map((v, i) => {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new PlotError(T(locale, `views[${i}] debe ser un objeto.`, `views[${i}] must be an object.`), '{ id: "inmigrantes", value: "pct_inmigrantes" }');
-    const id = v.id === undefined || v.id === null ? String(i) : String(v.id);
-    if (!VIEW_ID.test(id)) throw new PlotError(T(locale, `views[${i}].id "${id}" no sirve en un atributo: usa minúsculas, dígitos, "-" o "_".`, `views[${i}].id "${id}" cannot go in an attribute: use lowercase letters, digits, "-" or "_".`), 'id: "inmigrantes"');
-    if (seen.has(id)) throw new PlotError(T(locale, `Dos vistas se llaman "${id}".`, `Two views are called "${id}".`), T(locale, 'Cada vista necesita un `id` distinto.', 'Each view needs its own `id`.'));
-    seen.add(id);
-    for (const k of VIEW_FIXED) if (k in v) throw new PlotError(T(locale, `views[${i}] no puede cambiar \`${k}\`: las vistas comparten las formas, el encuadre y el marco.`, `views[${i}] cannot change \`${k}\`: views share the shapes, the framing and the frame.`), T(locale, 'Muévelo al spec.', 'Move it to the spec.'));
-    const { id: _id, label, highlight, links, ...patch } = v;
+  const EX = 'views: [{ id: "poblacion", label: "Población", value: "poblacion" }, { id: "inmigrantes", value: "pct_inmigrantes" }]';
+  return checkViews(spec.views, VIEW_FIXED, locale, EX, ['las vistas comparten las formas, el encuadre y el marco', 'views share the shapes, the framing and the frame']).map(({ id, label, patch: p }) => {
+    const { highlight, links, ...patch } = p;
     const raw = { ...spec, views: undefined, ...patch };
     // Un punto medio que se calculó con los datos de la base no vale para otra medida.
     if (spec._autoMid && !('midpoint' in patch) && !('diverging' in patch)) { delete raw.midpoint; delete raw.diverging; delete raw._autoMid; }
     const si = resolve(raw);
-    return { id, label: label === undefined || label === null ? null : String(label), spec: si, theme: themeFor(si), hl: highlight === undefined ? null : [].concat(highlight).map(normKey), hasLinks: 'links' in v, links, hasMarkers: 'markers' in v, outlines: [] };
+    return { id, label, spec: si, theme: themeFor(si), hl: highlight === undefined ? null : [].concat(highlight).map(normKey), hasLinks: 'links' in p, links, hasMarkers: 'markers' in p, outlines: [] };
   });
 }
 

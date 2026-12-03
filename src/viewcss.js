@@ -35,14 +35,17 @@ export function viewSelectorOf(spec, locale = 'es') {
  * propia del SVG (dos gráficos con vistas en la misma página no se pisan).
  * La forma de las reglas es la que lee `currentView` (views-client.js).
  */
-export function viewCSS(scope, ids, sel) {
-  if (!sel) return ids.map((id, i) => `.${scope}:not([data-view="${id}"]) .pv${i}{display:none}`).join('');
+export function viewCSS(scope, ids, sel, rules = []) {
+  // `rules[i]`: [clase, declaraciones] que rigen sólo en la vista i (i ≥ 1), p. ej. los colores de un mapa.
+  const extra = (i, a) => [...(rules[i] || [])].map(([k, decl]) => `${a} .${k}{${decl}}`).join('');
+  if (!sel) return ids.map((id, i) => `.${scope}:not([data-view="${id}"]) .pv${i}{display:none}`).join('')
+    + ids.slice(1).map((id, j) => extra(j + 1, `.${scope}[data-view="${id}"]`)).join('');
   return ids.slice(1).map((_, j) => `.${scope} .pv${j + 1}`).join(',') + '{display:none}'
-    + ids.slice(1).map((id, j) => { const a = `${sel(id, j + 1)} .${scope}`; return `${a} .pv0{display:none}${a} .pv${j + 1}{display:inline}`; }).join('');
+    + ids.slice(1).map((id, j) => { const a = `${sel(id, j + 1)} .${scope}`; return `${a} .pv0{display:none}${a} .pv${j + 1}{display:inline}` + extra(j + 1, a); }).join('');
 }
 
 /** Valida `views` (ids únicos y aptos para un atributo; nada de lo que es del marco). */
-export function checkViews(vs, fixed, locale, example) {
+export function checkViews(vs, fixed, locale, example, why = ['las vistas comparten el marco', 'views share the frame']) {
   if (!Array.isArray(vs) || !vs.length) throw new PlotError(T(locale, '`views` debe ser una lista de vistas.', '`views` must be a list of views.'), example);
   const seen = new Set();
   return vs.map((v, i) => {
@@ -51,7 +54,7 @@ export function checkViews(vs, fixed, locale, example) {
     if (!VIEW_ID.test(id)) throw new PlotError(T(locale, `views[${i}].id "${id}" no sirve en un atributo: usa minúsculas, dígitos, "-" o "_".`, `views[${i}].id "${id}" cannot go in an attribute: use lowercase letters, digits, "-" or "_".`), 'id: "c1895"');
     if (seen.has(id)) throw new PlotError(T(locale, `Dos vistas se llaman "${id}".`, `Two views are called "${id}".`), T(locale, 'Cada vista necesita un `id` distinto.', 'Each view needs its own `id`.'));
     seen.add(id);
-    for (const k of fixed) if (k in v) throw new PlotError(T(locale, `views[${i}] no puede cambiar \`${k}\`: las vistas comparten el marco.`, `views[${i}] cannot change \`${k}\`: views share the frame.`), T(locale, 'Muévelo al spec.', 'Move it to the spec.'));
+    for (const k of fixed) if (k in v) throw new PlotError(T(locale, `views[${i}] no puede cambiar \`${k}\`: ${why[0]}.`, `views[${i}] cannot change \`${k}\`: ${why[1]}.`), T(locale, 'Muévelo al spec.', 'Move it to the spec.'));
     const { id: _id, label, ...patch } = v;
     return { id, label: label === undefined || label === null ? null : String(label), patch };
   });
